@@ -33,10 +33,10 @@
   <link rel="icon" type="image/png" href="/icon-192.png?v=fe55e205" sizes="192x192" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=6fc2ddd0" />
   <title>BG Finance</title>
-  <link rel="preload" href="style.css?v=ab81db7d" as="style">
-  <link rel="preload" href="script.js?v=beea528b" as="script">
+  <link rel="preload" href="style.css?v=ab81db7e" as="style">
+  <link rel="preload" href="script.js?v=beea528c" as="script">
   <link rel="preload" href="logo.png?v=e8f2ae09" as="image">
-  <link rel="stylesheet" href="style.css?v=ab81db7d" />
+  <link rel="stylesheet" href="style.css?v=ab81db7e" />
 </head>
 <body>
   <div class="boot-screen" id="boot-screen" aria-live="polite" aria-busy="true">
@@ -1217,10 +1217,71 @@
     </div>
   </div>
 
+  <div id="onboard" class="onboard hidden" hidden>
+    <div class="onboard-card" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
+      <p class="onboard-step" id="onboard-step">1 de 3</p>
+      <h2 id="onboard-title">Quer um primeiro contato?</h2>
+      <p class="muted" id="onboard-text">Dá pra montar o salário e um gasto fixo agora. Se preferir, pula e o painel fica como está.</p>
+
+      <div class="onboard-pane" data-onboard-pane="ask">
+        <div class="onboard-actions">
+          <button type="button" class="btn primary" id="onboard-yes">Sim, me ajuda</button>
+          <button type="button" class="btn secondary" id="onboard-no">Não, ir ao painel</button>
+        </div>
+      </div>
+
+      <form class="onboard-pane hidden" data-onboard-pane="salary" id="onboard-salary">
+        <div class="field">
+          <label for="onboard-salary-name">Como chama essa renda</label>
+          <input type="text" id="onboard-salary-name" value="Salário" maxlength="120" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="onboard-salary-amount">Valor que cai por mês</label>
+          <input type="text" id="onboard-salary-amount" inputmode="decimal" placeholder="0,00" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="onboard-salary-day">Dia que cai</label>
+          <select id="onboard-salary-day"></select>
+        </div>
+        <p class="muted" id="onboard-salary-hint">Isso fica salvo. No dia combinado o app lança a receita sozinho. Depois você edita no Painel.</p>
+        <div class="onboard-actions">
+          <button type="submit" class="btn primary">Salvar salário</button>
+          <button type="button" class="btn secondary" data-onboard-skip="bill">Pular esta etapa</button>
+        </div>
+      </form>
+
+      <form class="onboard-pane hidden" data-onboard-pane="bill" id="onboard-bill">
+        <div class="field">
+          <label for="onboard-bill-name">Nome do gasto</label>
+          <input type="text" id="onboard-bill-name" value="Aluguel" maxlength="120" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="onboard-bill-amount">Valor por mês</label>
+          <input type="text" id="onboard-bill-amount" inputmode="decimal" placeholder="opcional" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="onboard-bill-day">Dia que cobra</label>
+          <select id="onboard-bill-day"></select>
+        </div>
+        <p class="muted">Pode deixar em branco. Dá pra cadastrar depois em Assinaturas.</p>
+        <div class="onboard-actions">
+          <button type="submit" class="btn primary">Salvar gasto</button>
+          <button type="button" class="btn secondary" data-onboard-skip="done">Pular esta etapa</button>
+        </div>
+      </form>
+
+      <div class="onboard-pane hidden" data-onboard-pane="done">
+        <div class="onboard-actions">
+          <button type="button" class="btn primary" id="onboard-finish">Ir ao painel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="password-policy.js?v=6887709a" defer></script>
-  <script src="script.js?v=beea528b" defer></script>
+  <script src="script.js?v=beea528c" defer></script>
   <script src="theme.js"></script>
   <script src="pwa.js?v=dc7e2f75"></script>
 </body>
