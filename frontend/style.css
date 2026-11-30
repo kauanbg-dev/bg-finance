@@ -835,35 +835,52 @@ input[type="number"]{
   position: fixed;
   inset: 0;
   z-index: 10050;
-  display: grid;
-  place-items: end center;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
-  background: rgba(2, 6, 23, .72);
-  backdrop-filter: blur(10px);
+  display: flex;
+  background: var(--bg1);
 }
 .onboard.hidden{ display: none; }
 .onboard-card{
-  width: min(440px, 100%);
-  max-height: min(92dvh, 92vh, 720px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 22px 20px 18px;
-  border-radius: 22px;
-  background: var(--menu);
-  border: 1px solid rgba(var(--wash), .1);
-  box-shadow: 0 24px 80px rgba(0,0,0,.45);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+  padding: calc(18px + env(safe-area-inset-top)) 22px calc(18px + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  background: var(--bg1);
+  box-shadow: none;
+}
+.onboard-head{
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.onboard-logo{
+  display: none;
+  width: 56px;
+  height: 56px;
+  margin: 8px 0 16px;
+  border-radius: 16px;
+}
+.onboard:has([data-onboard-pane="ask"]:not(.hidden)) .onboard-logo{ display: block; }
+.onboard:has([data-onboard-pane="ask"]:not(.hidden)) .onboard-head{
+  flex: 1;
+  justify-content: center;
 }
 .onboard-back{
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   padding: 0;
   border: 0;
   background: none;
   color: var(--link);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -871,44 +888,79 @@ input[type="number"]{
 .onboard-back::before{ content: "‹ "; font-size: 18px; line-height: 1; }
 .onboard-step{
   margin: 0 0 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--money-in);
 }
 .onboard-card h2{
-  margin: 0 0 8px;
-  font-size: 26px;
+  margin: 0 0 10px;
+  font-size: 28px;
   line-height: 1.15;
   letter-spacing: -.03em;
 }
-.onboard-card > .muted{ margin-bottom: 18px; }
+.onboard-head > .muted{
+  margin: 0;
+  max-width: 36em;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.onboard-body{
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.onboard-pane{
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.onboard-pane.hidden{ display: none; }
 .onboard-pane .field{ margin-bottom: 12px; }
 .onboard-actions{
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 8px;
-  position: sticky;
-  bottom: 0;
-  padding-top: 8px;
-  background: var(--menu);
+  margin-top: auto;
+  padding-top: 16px;
+  background: var(--bg1);
 }
-.onboard-actions .btn{ width: 100%; min-height: 48px; }
+.onboard-actions .btn{ width: 100%; min-height: 52px; }
 body.onboard-lock{ overflow: hidden; }
-@media (max-height: 720px){
-  .onboard{ padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
-  .onboard-card{ padding: 16px 16px 12px; }
+body.onboard-lock .tabbar,
+body.onboard-lock .advisor-fab{ display: none !important; }
+@media (max-height: 700px){
   .onboard-card h2{ font-size: 22px; }
-  .onboard-card > .muted{ margin-bottom: 12px; font-size: 13px; }
+  .onboard-logo{ width: 44px; height: 44px; margin-bottom: 12px; }
   .onboard-pane .field{ margin-bottom: 8px; }
-  .onboard-actions .btn{ min-height: 44px; }
+  .onboard-actions .btn{ min-height: 46px; }
   #onboard-salary-hint{ display: none; }
 }
 @media (min-width: 720px){
-  .onboard{ place-items: center; }
-  .onboard-card{ border-radius: 24px; }
+  .onboard{
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    background: rgba(2, 6, 23, .72);
+    backdrop-filter: blur(10px);
+  }
+  .onboard-card{
+    width: min(440px, 100%);
+    height: auto;
+    max-height: min(88vh, 720px);
+    padding: 24px 22px 20px;
+    border-radius: 24px;
+    background: var(--menu);
+    border: 1px solid rgba(var(--wash), .1);
+    box-shadow: 0 24px 80px rgba(0,0,0,.45);
+  }
+  .onboard-actions{ background: var(--menu); }
+  .onboard:has([data-onboard-pane="ask"]:not(.hidden)) .onboard-head{ flex: none; }
 }
 html.kb-open .onboard{
   inset: auto;
@@ -916,14 +968,15 @@ html.kb-open .onboard{
   left: 0;
   right: 0;
   height: var(--vv-height, 100dvh);
-  padding: 8px;
-  place-items: stretch center;
+  padding: 0;
 }
 html.kb-open .onboard-card{
-  max-height: none;
   height: 100%;
+  max-height: none;
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
-html.kb-open .onboard-actions{ position: static; }
+html.kb-open .onboard:has([data-onboard-pane="ask"]:not(.hidden)) .onboard-head{ flex: none; }
 html.kb-open .modal{
   inset: auto;
   top: var(--vv-top, 0px);
@@ -3537,9 +3590,10 @@ html.watch .piggy-icon{ width: 12px; height: 12px; }
 html.watch .salary-card{ padding: 8px 10px; margin-bottom: 8px; }
 html.watch .salary-open strong{ font-size: 13px; }
 html.watch .salary-card .btn{ min-height: 28px; padding: 4px 8px; font-size: 11px; }
-html.watch .onboard{ padding: 8px; }
-html.watch .onboard-card{ padding: 12px 10px; border-radius: 14px; }
+html.watch .onboard{ padding: 0; }
+html.watch .onboard-card{ padding: 10px 12px; border-radius: 0; }
 html.watch .onboard-card h2{ font-size: 16px; }
+html.watch .onboard-logo{ width: 32px; height: 32px; border-radius: 10px; }
 html.watch .onboard-actions .btn{ min-height: 32px; }
 html.watch .due-strip{
   margin-bottom: 8px;
