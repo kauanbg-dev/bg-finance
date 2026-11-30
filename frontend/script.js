@@ -3444,6 +3444,12 @@ function showOnboardPane(name) {
   document.getElementById("onboard-step").textContent = steps[name] || "";
   document.getElementById("onboard-title").textContent = titles[name] || "";
   document.getElementById("onboard-text").textContent = texts[name] || "";
+  const backOf = { salary: "ask", bill: "salary", done: "bill" };
+  const back = document.getElementById("onboard-back");
+  if (back) {
+    back.hidden = !backOf[name];
+    back.dataset.onboardBack = backOf[name] || "";
+  }
   document.querySelectorAll("[data-onboard-pane]").forEach((pane) => {
     pane.classList.toggle("hidden", pane.dataset.onboardPane !== name);
   });
@@ -3599,9 +3605,12 @@ function bindOnboard() {
       const next = btn.dataset.onboardSkip;
       if (next === "done") await saveOnboarding("done");
       showOnboardPane(next);
-      if (next === "done") {
-        /* espera a pessoa ler o recado */
-      }
+    });
+  });
+  document.querySelectorAll("[data-onboard-back]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const prev = btn.dataset.onboardBack;
+      if (prev) showOnboardPane(prev);
     });
   });
   document.getElementById("onboard-finish")?.addEventListener("click", () => {
