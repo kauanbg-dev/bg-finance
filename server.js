@@ -2596,13 +2596,21 @@ app.delete('/loans/:id/payments/:paymentId', auth, async (req, res) => {
 
 telegram.setup(app, auth);
 
+app.get('/advisor/status', auth, (req, res) => {
+  res.json({ ai: advisor.aiConfigured() });
+});
+
 app.post('/advisor/ask', auth, async (req, res) => {
   const message = String(req.body?.message || '').trim();
   if (!message) return res.status(400).json({ error: 'Escreva uma pergunta' });
   if (message.length > 400) return res.status(400).json({ error: 'Pergunta muito longa' });
   try {
     const result = await advisor.ask(req.user.id, message);
-    return res.json({ answer: result.textPlain, intent: advisor.detectIntent(message) });
+    return res.json({
+      answer: result.textPlain,
+      intent: advisor.detectIntent(message),
+      ai: advisor.aiConfigured(),
+    });
   } catch (err) {
     console.error('Erro no consultor:', err);
     return res.status(500).json({ error: 'Nao foi possivel consultar agora' });

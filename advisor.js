@@ -287,6 +287,50 @@ function formatAiAnswer(text) {
   return answer(cleaned.slice(0, 40));
 }
 
+async function callChatModel(cfg, messages) {
+  const isGroqOss = cfg.name === 'groq' && /gpt-oss/i.test(cfg.model);
+  const body = {
+    model: cfg.model,
+    temperature: 0.4,
+    messages,
+  };
+  // gpt-oss na Groq gasta tokens em raciocínio; max_tokens baixo devolve content vazio
+  if (isGroqOss || cfg.name === 'groq') {
+    body.max_completion_tokens = 1200;
+    if (isGroqOss) body.reasoning_effort = 'low';
+  } else {
+    body.max_tokens = 700;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const response = await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const msg = data?.error?.message || `IA HTTP ${response.status}`;
+      throw new Error(msg);
+    }
+    const message = data?.choices?.[0]?.message || {};
+    const content = String(message.content || '').trim();
+    if (content) return content;
+    // alguns modelos devolvem o texto só em reasoning quando o budget estoura
+    const reasoning = String(message.reasoning || '').trim();
+    if (reasoning && reasoning.length < 1800) return reasoning;
+    throw new Error('IA sem resposta (content vazio)');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function askWithAi(userId, text) {
   const cfg = aiConfig();
   if (!cfg.key) throw new Error('IA nao configurada');
@@ -302,40 +346,26 @@ async function askWithAi(userId, text) {
     'Formato: frases curtas; use tópicos com "• " quando listar; no máximo ~1800 caracteres.',
     'Valores em R$ no padrão brasileiro.',
   ].join(' ');
+  const messages = [
+    { role: 'system', content: system },
+    {
+      role: 'user',
+      content: `Contexto financeiro da conta:\n${JSON.stringify(context)}\n\nPergunta do usuário:\n${String(text || '').trim()}`,
+    },
+  ];
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch(cfg.url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${cfg.key}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: cfg.model,
-        temperature: 0.4,
-        max_tokens: 700,
-        messages: [
-          { role: 'system', content: system },
-          {
-            role: 'user',
-            content: `Contexto financeiro da conta:\n${JSON.stringify(context)}\n\nPergunta do usuário:\n${String(text || '').trim()}`,
-          },
-        ],
-      }),
-      signal: controller.signal,
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const msg = data?.error?.message || `IA HTTP ${response.status}`;
-      throw new Error(msg);
-    }
-    const content = data?.choices?.[0]?.message?.content;
-    if (!content) throw new Error('IA sem resposta');
+    const content = await callChatModel(cfg, messages);
     return formatAiAnswer(content);
-  } finally {
-    clearTimeout(timer);
+  } catch (err) {
+    // fallback automático no plano free da Groq
+    if (cfg.name === 'groq' && cfg.model !== 'openai/gpt-oss-20b') {
+      console.error('Consultor IA (modelo principal) falhou:', err.message);
+      const fallback = { ...cfg, model: 'openai/gpt-oss-20b' };
+      const content = await callChatModel(fallback, messages);
+      return formatAiAnswer(content);
+    }
+    throw err;
   }
 }
 
@@ -673,14 +703,22 @@ async function ask(userId, text) {
         } catch (err) {
           console.error('Consultor IA falhou:', err.message);
           if (intent === 'tips') return tips(userId);
+          const hint = /api key|invalid|401|unauthorized/i.test(String(err.message || ''))
+            ? 'A chave GROQ_API_KEY parece inválida no Render. Gere outra em console.groq.com e faça redeploy.'
+            : 'Tente de novo em instantes. Se continuar, confira GROQ_API_KEY e o deploy no Render.';
           return answer([
             'Não consegui consultar a IA agora.',
-            'Você ainda pode perguntar saldo, próximo mês, faturas, assinaturas ou /dicas.',
+            hint,
+            'Enquanto isso: saldo, próximo mês, faturas, assinaturas ou /dicas.',
           ]);
         }
       }
       if (intent === 'tips') return tips(userId);
-      return tips(userId);
+      return answer([
+        'A IA ainda não está ligada neste servidor.',
+        'No Render, adicione GROQ_API_KEY (console.groq.com) e faça Manual Deploy.',
+        'Enquanto isso, posso responder saldo, vencimentos, faturas e dicas básicas.',
+      ]);
     default:
       return helpAnswer();
   }
