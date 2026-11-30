@@ -3413,6 +3413,11 @@ function bindEntryForms() {
 /* ---------- menu, dívidas e ajustes ---------- */
 
 const VIEWS = new Set(["home", "debts", "subs", "savings", "settings", "cards", "advisor"]);
+// mesma regra do CSS: celular em pé ou deitado abre o chat em tela cheia
+const advisorPhone = window.matchMedia("(max-width: 719px), (max-height: 500px)");
+const advisorFinePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+let advisorPrevView = "home";
+let advisorPushed = false;
 let debts = [];
 let editingDebtId = null;
 
@@ -3439,6 +3444,8 @@ function closeNavMore() {
 
 function showView(name, scroll = true) {
   if (!VIEWS.has(name)) name = "home";
+  const prev = document.documentElement.dataset.view || "home";
+  if (name === "advisor" && prev !== "advisor") advisorPrevView = prev;
   document.documentElement.dataset.view = name;
   document.querySelectorAll(".app-view").forEach((el) => {
     el.hidden = el.id !== `view-${name}`;
@@ -3458,12 +3465,23 @@ function showView(name, scroll = true) {
   }
   closeNavMore();
   const nextHash = name === "home" ? "" : `#${name}`;
-  if (location.hash !== nextHash) history.replaceState(null, "", location.pathname + location.search + nextHash);
+  if (location.hash !== nextHash) {
+    const url = location.pathname + location.search + nextHash;
+    // no celular o chat abre em tela cheia: o "voltar" do aparelho fecha o chat em vez de sair do app
+    if (name === "advisor" && prev !== "advisor" && advisorPhone.matches) {
+      history.pushState(null, "", url);
+      advisorPushed = true;
+    } else {
+      history.replaceState(null, "", url);
+    }
+  }
+  if (name !== "advisor") advisorPushed = false;
   if (name === "home" && chartsNeedDraw) renderDashboard();
   else if (name === "home") requestAnimationFrame(() => Object.values(charts).forEach((chart) => chart?.resize()));
   if (name === "settings") loadTelegram();
-  if (name === "advisor") ensureAdvisorWelcome();
   if (scroll) window.scrollTo(0, 0);
+  if (name === "advisor") openAdvisorScreen();
+  else fitAdvisor();
 }
 
 let pinFrame = 0;
@@ -5045,8 +5063,13 @@ function bindSubscriptions() {
 
 let advisorReady = false;
 let advisorMessages = [];
+let advisorBusy = false;
+let advisorPinned = true;
+let advisorFitFrame = 0;
 const ADVISOR_CHAT_KEY = "bg-advisor-chat";
 const ADVISOR_BOT_PHOTO = "advisor-avatar.png";
+const ADVISOR_WELCOME =
+  "Olá! Pergunte o que quiser — até coisas específicas, tipo “consigo guardar 500 este mês?” ou “vale cancelar o iCloud?”. Eu uso seus números do BG Finance.";
 
 function advisorChatKey() {
   return `${ADVISOR_CHAT_KEY}:${userId || "anon"}`;
@@ -5106,6 +5129,22 @@ function makeAdvisorAvatar(who) {
   return avatar;
 }
 
+function appendAdvisorInline(parent, text) {
+  String(text || "")
+    .split(/(\*\*[^*\n]+\*\*)/g)
+    .forEach((part) => {
+      if (!part) return;
+      const bold = part.match(/^\*\*([^*\n]+)\*\*$/);
+      if (bold) {
+        const strong = document.createElement("strong");
+        strong.textContent = bold[1];
+        parent.appendChild(strong);
+      } else {
+        parent.appendChild(document.createTextNode(part));
+      }
+    });
+}
+
 function fillAdvisorBubble(bubble, text, who) {
   const body = document.createElement("div");
   body.className = "advisor-body";
@@ -5115,34 +5154,64 @@ function fillAdvisorBubble(bubble, text, who) {
     return;
   }
   if (who !== "bot") {
-    const plain = document.createElement("div");
-    plain.className = "advisor-plain";
+    const plain = document.createElement("p");
+    plain.className = "advisor-text";
     plain.textContent = raw;
     body.appendChild(plain);
-  } else {
-    const lines = raw.split(/\n+/).map((line) => line.trim()).filter(Boolean);
-    const listLines = lines.slice(1).filter((line) => /^[•\-–]/.test(line) || / — /.test(line));
-    if (lines.length <= 1 || listLines.length === 0) {
-      const plain = document.createElement("div");
-      plain.className = "advisor-plain";
-      plain.textContent = raw;
-      body.appendChild(plain);
-    } else {
-      const title = document.createElement("strong");
-      title.className = "advisor-title";
-      title.textContent = lines[0].replace(/^•\s*/, "");
-      body.appendChild(title);
-      const list = document.createElement("ul");
-      list.className = "advisor-lines";
-      lines.slice(1).forEach((line) => {
-        const item = document.createElement("li");
-        item.className = "advisor-line";
-        item.textContent = line.replace(/^[•\-–]\s*/, "");
-        list.appendChild(item);
-      });
-      body.appendChild(list);
-    }
+    bubble.replaceChildren(body);
+    return;
   }
+
+  const lines = raw.split("\n").map((line) => line.trim());
+  const isBullet = (line) => /^[•\-–*]\s+/.test(line);
+  const hasList = lines.some(isBullet);
+  let list = null;
+  let first = true;
+  lines.forEach((line) => {
+    if (!line) {
+      list = null;
+      return;
+    }
+    if (isBullet(line)) {
+      if (!list) {
+        list = document.createElement("ul");
+        list.className = "advisor-lines";
+        body.appendChild(list);
+      }
+      const item = document.createElement("li");
+      appendAdvisorInline(item, line.replace(/^[•\-–*]\s+/, ""));
+      list.appendChild(item);
+      first = false;
+      return;
+    }
+    list = null;
+    const step = line.match(/^(?:\*\*)?pr[oó]ximo passo(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.+)$/i);
+    if (step) {
+      const box = document.createElement("div");
+      box.className = "advisor-step";
+      const label = document.createElement("span");
+      label.className = "advisor-step-label";
+      label.textContent = "Próximo passo";
+      const what = document.createElement("span");
+      appendAdvisorInline(what, step[1].charAt(0).toUpperCase() + step[1].slice(1));
+      box.append(label, what);
+      body.appendChild(box);
+      first = false;
+      return;
+    }
+    const title = line.match(/^\*\*([^*]+)\*\*:?$/);
+    const block = document.createElement("p");
+    if (title) {
+      block.className = "advisor-title";
+      block.textContent = title[1];
+    } else {
+      // a primeira linha é a resposta direta; destaca quando vem seguida de detalhes
+      block.className = first && hasList ? "advisor-lead" : "advisor-text";
+      appendAdvisorInline(block, line);
+    }
+    body.appendChild(block);
+    first = false;
+  });
   bubble.replaceChildren(body);
 }
 
@@ -5175,6 +5244,83 @@ function loadAdvisorChat() {
   }
 }
 
+function advisorFullscreen() {
+  return document.documentElement.dataset.view === "advisor" && advisorPhone.matches;
+}
+
+function paintAdvisorJump() {
+  const jump = document.getElementById("advisor-jump");
+  if (!jump) return;
+  jump.hidden = advisorPinned;
+  if (advisorPinned) jump.classList.remove("has-new");
+}
+
+function onAdvisorScroll() {
+  const log = document.getElementById("advisor-log");
+  if (!log) return;
+  advisorPinned = log.scrollHeight - log.scrollTop - log.clientHeight < 72;
+  paintAdvisorJump();
+}
+
+function scrollAdvisorToEnd(smooth = false) {
+  const log = document.getElementById("advisor-log");
+  if (!log) return;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  log.scrollTo({ top: log.scrollHeight, behavior: smooth && !calm ? "smooth" : "auto" });
+  if (!smooth || calm) {
+    advisorPinned = true;
+    paintAdvisorJump();
+  }
+}
+
+// resposta maior que a tela: mostra o começo dela em vez de pular para o fim
+function revealAdvisorRow(row) {
+  const log = document.getElementById("advisor-log");
+  if (!log || !row) return;
+  if (row.offsetHeight > log.clientHeight - 16) {
+    log.scrollTop = Math.max(0, row.offsetTop - 10);
+    onAdvisorScroll();
+  } else {
+    scrollAdvisorToEnd();
+  }
+}
+
+// No celular o chat ocupa a área visível de verdade: quando o teclado abre, a área
+// encolhe e o campo de digitar sobe junto, em vez de ficar escondido atrás dele.
+function fitAdvisor() {
+  const root = document.documentElement;
+  const on = advisorFullscreen();
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    const light = root.dataset.theme === "light";
+    const color = on ? (light ? "#008069" : "#1f2c34") : (light ? "#f3f6fb" : "#0f172a");
+    if (meta.getAttribute("content") !== color) meta.setAttribute("content", color);
+  }
+  if (!on) {
+    root.style.removeProperty("--advisor-h");
+    root.style.removeProperty("--advisor-top");
+    root.classList.remove("advisor-kb", "advisor-tight");
+    return;
+  }
+  const vv = window.visualViewport;
+  const steady = vv && Math.abs(vv.scale - 1) < 0.01;
+  const height = steady ? vv.height : window.innerHeight;
+  const top = steady ? Math.max(0, vv.offsetTop) : 0;
+  root.style.setProperty("--advisor-h", `${height}px`);
+  root.style.setProperty("--advisor-top", `${top}px`);
+  root.classList.toggle("advisor-kb", window.innerHeight - height > 120);
+  root.classList.toggle("advisor-tight", height < 470);
+  if (advisorPinned) scrollAdvisorToEnd();
+}
+
+function scheduleAdvisorFit() {
+  if (advisorFitFrame) return;
+  advisorFitFrame = requestAnimationFrame(() => {
+    advisorFitFrame = 0;
+    fitAdvisor();
+  });
+}
+
 function renderAdvisorDayDivider(label) {
   const log = document.getElementById("advisor-log");
   if (!log || !label) return;
@@ -5200,8 +5346,14 @@ function pushAdvisorBubble(text, who, at = new Date().toISOString(), opts = {}) 
   fillAdvisorBubble(bubble, text, who);
   appendAdvisorTime(bubble, stamp);
   row.append(makeAdvisorAvatar(who), bubble);
+  const follow = advisorPinned;
   log.appendChild(row);
-  log.scrollTop = log.scrollHeight;
+  if (opts.live) {
+    row.classList.add("is-new");
+    if (who === "user") scrollAdvisorToEnd();
+    else if (follow) revealAdvisorRow(row);
+    else document.getElementById("advisor-jump")?.classList.add("has-new");
+  }
   if (!opts.skipSave) {
     advisorMessages.push({ who, text: String(text || ""), at: stamp });
     saveAdvisorChat();
@@ -5209,13 +5361,19 @@ function pushAdvisorBubble(text, who, at = new Date().toISOString(), opts = {}) 
   return row;
 }
 
+function paintAdvisorStatus(typing) {
+  const status = document.getElementById("advisor-peer-status");
+  if (!status) return;
+  status.textContent = typing ? "digitando…" : "online";
+  status.dataset.state = typing ? "typing" : "online";
+}
+
 function showAdvisorTyping() {
   const log = document.getElementById("advisor-log");
-  const status = document.getElementById("advisor-peer-status");
   if (!log) return null;
-  if (status) status.textContent = "digitando…";
+  paintAdvisorStatus(true);
   const row = document.createElement("div");
-  row.className = "advisor-row is-bot is-typing";
+  row.className = "advisor-row is-bot is-typing is-new";
   row.dataset.typing = "1";
   const bubble = document.createElement("div");
   bubble.className = "advisor-bubble";
@@ -5225,15 +5383,15 @@ function showAdvisorTyping() {
   dots.innerHTML = "<span></span><span></span><span></span>";
   bubble.appendChild(dots);
   row.append(makeAdvisorAvatar("bot"), bubble);
+  const follow = advisorPinned;
   log.appendChild(row);
-  log.scrollTop = log.scrollHeight;
+  if (follow) scrollAdvisorToEnd();
   return row;
 }
 
 function hideAdvisorTyping(row) {
   row?.remove();
-  const status = document.getElementById("advisor-peer-status");
-  if (status) status.textContent = "online";
+  paintAdvisorStatus(false);
 }
 
 function paintAdvisorChat() {
@@ -5242,23 +5400,14 @@ function paintAdvisorChat() {
   log.replaceChildren();
   delete log.dataset.lastDay;
   if (!advisorMessages.length) {
-    pushAdvisorBubble(
-      "Olá! Pergunte o que quiser — até coisas específicas, tipo “consigo guardar 500 este mês?” ou “vale cancelar o iCloud?”. Eu uso seus números do BG Finance.",
-      "bot",
-      new Date().toISOString(),
-      { skipSave: true }
-    );
-    advisorMessages = [{
-      who: "bot",
-      text: "Olá! Pergunte o que quiser — até coisas específicas, tipo “consigo guardar 500 este mês?” ou “vale cancelar o iCloud?”. Eu uso seus números do BG Finance.",
-      at: new Date().toISOString(),
-    }];
+    const at = new Date().toISOString();
+    advisorMessages = [{ who: "bot", text: ADVISOR_WELCOME, at }];
     saveAdvisorChat();
-    return;
   }
   advisorMessages.forEach((msg) => {
     pushAdvisorBubble(msg.text, msg.who, msg.at, { skipSave: true });
   });
+  scrollAdvisorToEnd();
 }
 
 function ensureAdvisorWelcome() {
@@ -5270,8 +5419,30 @@ function ensureAdvisorWelcome() {
   }
 }
 
-function clearAdvisorChat() {
-  if (!confirm("Apagar toda a conversa com o consultor?")) return;
+// chamado sempre que a tela troca: uma lista escondida perde a posição da rolagem
+function openAdvisorScreen() {
+  ensureAdvisorWelcome();
+  fitAdvisor();
+  scrollAdvisorToEnd();
+  paintAdvisorSend();
+}
+
+function closeAdvisor() {
+  if (advisorPushed && location.hash === "#advisor") {
+    history.back();
+    return;
+  }
+  showView(advisorPrevView || "home");
+}
+
+async function clearAdvisorChat() {
+  const ok = await askDialog({
+    title: "Apagar conversa?",
+    text: "Todas as mensagens com o consultor serão apagadas. Não dá para desfazer.",
+    okLabel: "Apagar",
+    danger: true,
+  });
+  if (ok !== true) return;
   advisorMessages = [];
   try {
     sessionStorage.removeItem(advisorChatKey());
@@ -5282,39 +5453,75 @@ function clearAdvisorChat() {
   toast("Conversa apagada");
 }
 
-async function askAdvisor(message) {
-  const text = String(message || "").trim();
-  if (!text) return;
+function paintAdvisorSend() {
   const input = document.getElementById("advisor-input");
   const send = document.getElementById("advisor-send");
-  pushAdvisorBubble(text, "user");
-  if (input) input.value = "";
-  if (send) send.disabled = true;
+  if (send) send.disabled = advisorBusy || !String(input?.value || "").trim();
+}
+
+function setAdvisorBusy(busy) {
+  advisorBusy = busy;
+  document.querySelectorAll(".advisor-chip[data-ask]").forEach((chip) => {
+    chip.disabled = busy;
+  });
+  paintAdvisorSend();
+}
+
+async function askAdvisor(message) {
+  const text = String(message || "").trim();
+  if (!text || advisorBusy) return;
+  setAdvisorBusy(true);
+  pushAdvisorBubble(text, "user", undefined, { live: true });
   const typing = showAdvisorTyping();
+  const started = Date.now();
+  let reply;
   try {
     const result = await api("POST", "/advisor/ask", { message: text });
-    hideAdvisorTyping(typing);
-    pushAdvisorBubble(result?.answer || "Não consegui montar a resposta.", "bot");
+    reply = result?.answer || "Não consegui montar a resposta.";
   } catch (err) {
-    hideAdvisorTyping(typing);
-    pushAdvisorBubble(friendlyError(err, "Não foi possível consultar agora."), "bot");
-  } finally {
-    if (send) send.disabled = false;
-    input?.focus();
+    reply = friendlyError(err, "Não foi possível consultar agora.");
   }
+  // resposta instantânea faria o “digitando…” só piscar na tela
+  const wait = 350 - (Date.now() - started);
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  hideAdvisorTyping(typing);
+  pushAdvisorBubble(reply, "bot", undefined, { live: true });
+  setAdvisorBusy(false);
+  // em tela de toque, focar o campo abriria o teclado por cima da resposta
+  if (advisorFinePointer.matches) document.getElementById("advisor-input")?.focus();
 }
 
 function bindAdvisor() {
   if (advisorReady) return;
   advisorReady = true;
+  const input = document.getElementById("advisor-input");
+  const send = document.getElementById("advisor-send");
   document.getElementById("advisor-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
-    askAdvisor(document.getElementById("advisor-input")?.value || "");
+    if (advisorBusy) return;
+    const text = input?.value || "";
+    if (!text.trim()) return;
+    if (input) input.value = "";
+    askAdvisor(text);
   });
+  input?.addEventListener("input", paintAdvisorSend);
+  // tocar em enviar ou num atalho não pode roubar o foco do campo, senão o teclado fecha e reabre
+  const keepFocus = (event) => event.preventDefault();
+  send?.addEventListener("mousedown", keepFocus);
   document.querySelectorAll(".advisor-chip[data-ask]").forEach((btn) => {
+    btn.addEventListener("mousedown", keepFocus);
     btn.addEventListener("click", () => askAdvisor(btn.dataset.ask));
   });
   document.getElementById("advisor-clear")?.addEventListener("click", clearAdvisorChat);
+  document.getElementById("advisor-back")?.addEventListener("click", closeAdvisor);
+  document.getElementById("advisor-jump")?.addEventListener("click", () => scrollAdvisorToEnd(true));
+  document.getElementById("advisor-log")?.addEventListener("scroll", onAdvisorScroll, { passive: true });
+  window.visualViewport?.addEventListener("resize", scheduleAdvisorFit, { passive: true });
+  window.visualViewport?.addEventListener("scroll", scheduleAdvisorFit, { passive: true });
+  window.addEventListener("resize", scheduleAdvisorFit, { passive: true });
+  advisorPhone.addEventListener?.("change", scheduleAdvisorFit);
+  document.addEventListener("bg-theme", scheduleAdvisorFit);
+  paintAdvisorSend();
 }
 
 let telegramState = { configured: false, linked: false, username: "" };
