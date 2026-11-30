@@ -17,8 +17,10 @@ try {
 }
 
 function fitWatch() {
-  const width = Math.min(window.innerWidth, window.visualViewport?.width || window.innerWidth);
-  const height = Math.min(window.innerHeight, window.visualViewport?.height || window.innerHeight);
+  // O teclado virtual reduz innerHeight/visualViewport. screen mantém o tamanho
+  // real do aparelho e evita transformar um celular em layout de relógio ao digitar.
+  const width = Math.min(screen.width || window.innerWidth, screen.availWidth || screen.width || window.innerWidth);
+  const height = Math.min(screen.height || window.innerHeight, screen.availHeight || screen.height || window.innerHeight);
   const watch = width <= 430 && height <= 520;
   document.documentElement.classList.toggle("watch", watch);
   document.documentElement.classList.toggle(
