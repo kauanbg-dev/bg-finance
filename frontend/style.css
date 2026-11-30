@@ -472,6 +472,8 @@ a.auth-switch:hover{
 
 input, select{
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 48px;
   padding: 12px 12px;
   font-size: 16px;
@@ -1717,6 +1719,7 @@ li button{
   width: 100%;
   max-width: 100%;
   max-height: 92vh;
+  overflow-x: clip;
   overflow-y: auto;
   margin: 0;
   background: var(--menu);
@@ -1819,9 +1822,25 @@ body.modal-lock{
   grid-area: auto;
 }
 #sheet-body .debt-form{
+  width: 100%;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
+}
+@media (max-width: 719px){
+  #sheet-body #debt-form{
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "name"
+      "amount"
+      "due"
+      "kind"
+      "card"
+      "status"
+      "notes"
+      "actions";
+  }
 }
 #sheet-body .debt-form-actions{
   display: grid;
@@ -4329,17 +4348,7 @@ html[data-theme="light"] .advisor-form input{ box-shadow: 0 1px .5px rgba(11, 20
 
 /* The sheet stays narrow on desktop, so the wide-screen three-column grid would squeeze the fields. */
 @media (min-width: 361px){
-  #sheet-body .debt-form{ grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  #sheet-body #debt-form{
-    grid-template-areas:
-      "name name"
-      "amount due"
-      "kind kind"
-      "card card"
-      "status status"
-      "notes notes"
-      "actions actions";
-  }
+  #sheet-body .debt-form:not(#debt-form){ grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #sheet-body #sub-form{
     grid-template-areas:
       "name name"
@@ -4371,6 +4380,19 @@ html[data-theme="light"] .advisor-form input{ box-shadow: 0 1px .5px rgba(11, 20
       "kind kind"
       "name name"
       "amount due"
+      "notes notes"
+      "actions actions";
+  }
+}
+@media (min-width: 720px){
+  #sheet-body #debt-form{
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "name name"
+      "amount due"
+      "kind kind"
+      "card card"
+      "status status"
       "notes notes"
       "actions actions";
   }
