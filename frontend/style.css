@@ -3002,9 +3002,6 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
 .nav-badge[hidden]{ display: none !important; }
 .nav-overflow{
   position: relative;
-  margin-left: 2px;
-  padding-left: 6px;
-  border-left: 1px solid rgba(var(--wash), .12);
 }
 .nav-more-list{
   position: absolute;
