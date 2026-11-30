@@ -176,12 +176,19 @@ async function buildContext(userId) {
   const [summary, cats, subs, debts, recent, items] = await Promise.all([
     db.query(
       `SELECT
-         COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
-         COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expense
+         COALESCE(SUM(amount) FILTER (
+           WHERE type = 'income'
+             AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') =
+                 TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')
+         ), 0)::float8 AS monthly_income,
+         COALESCE(SUM(amount) FILTER (
+           WHERE type = 'expense'
+             AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') =
+                 TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')
+         ), 0)::float8 AS monthly_expense,
+         COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE -amount END), 0)::float8 AS total_balance
        FROM transactions
-       WHERE user_id = $1
-         AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') =
-             TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')`,
+       WHERE user_id = $1`,
       [userId]
     ),
     db.query(
@@ -227,10 +234,11 @@ async function buildContext(userId) {
     loadDueItems(userId),
   ]);
 
-  const income = Number(summary.rows[0].income);
-  const expense = Number(summary.rows[0].expense);
-  const balance = income - expense;
-  const savingsRate = income > 0 ? Math.round((balance / income) * 100) : null;
+  const income = Number(summary.rows[0].monthly_income);
+  const expense = Number(summary.rows[0].monthly_expense);
+  const monthlyResult = income - expense;
+  const totalBalance = Number(summary.rows[0].total_balance);
+  const savingsRate = income > 0 ? Math.round((monthlyResult / income) * 100) : null;
   const thisDue = items.filter((item) => inMonth(item, now.year, now.month));
   const nextDue = items.filter((item) => inMonth(item, next.year, next.month));
   const late = items.filter((item) => isLate(item, today));
@@ -238,10 +246,11 @@ async function buildContext(userId) {
 
   const lines = [
     `Hoje: ${todayBr} (America/Sao_Paulo)`,
+    `Saldo total acumulado (todos os lançamentos): ${plainMoney(totalBalance)}`,
     `Mês atual: ${monthLabel(now.year, now.month)}`,
     `Receitas do mês: ${plainMoney(income)}`,
     `Despesas do mês: ${plainMoney(expense)}`,
-    `Saldo do mês: ${plainMoney(balance)}${savingsRate == null ? '' : ` (${savingsRate}% das receitas)`}`,
+    `Resultado do mês: ${plainMoney(monthlyResult)}${savingsRate == null ? '' : ` (${savingsRate}% das receitas)`}`,
     '',
     ...listBlock(
       'Atrasados',
@@ -452,22 +461,31 @@ async function askWithAi(userId, text) {
 async function monthSummary(userId) {
   const result = await db.query(
     `SELECT
-       COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
-       COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expense
+       COALESCE(SUM(amount) FILTER (
+         WHERE type = 'income'
+           AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') =
+               TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')
+       ), 0)::float8 AS monthly_income,
+       COALESCE(SUM(amount) FILTER (
+         WHERE type = 'expense'
+           AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') =
+               TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')
+       ), 0)::float8 AS monthly_expense,
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE -amount END), 0)::float8 AS total_balance
      FROM transactions
-     WHERE user_id = $1
-       AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') =
-           TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')`,
+     WHERE user_id = $1`,
     [userId]
   );
-  const income = Number(result.rows[0].income);
-  const expense = Number(result.rows[0].expense);
+  const income = Number(result.rows[0].monthly_income);
+  const expense = Number(result.rows[0].monthly_expense);
+  const totalBalance = Number(result.rows[0].total_balance);
   const now = spParts();
   return answer([
+    `**Saldo total: ${plainMoney(totalBalance)}**`,
     `**${monthLabel(now.year, now.month)}**`,
     `Receitas: ${plainMoney(income)}`,
     `Despesas: ${plainMoney(expense)}`,
-    `Saldo: ${plainMoney(income - expense)}`,
+    `Resultado: ${plainMoney(income - expense)}`,
   ]);
 }
 

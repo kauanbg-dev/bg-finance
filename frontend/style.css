@@ -868,26 +868,6 @@ input[type="number"]{
   mask: url("piggy-mark.png") center / contain no-repeat;
 }
 .card h3{ font-size: 12px; color: rgba(var(--wash),.78); font-weight: 600; }
-.total-mode{
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: -4px -6px;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.total-mode:hover{ background: rgba(var(--wash), .08); }
-.total-mode:focus-visible{ outline: 2px solid #60a5fa; outline-offset: 1px; }
-.total-mode svg{ transition: transform .18s ease; opacity: .8; }
-.total-mode[aria-pressed="true"] svg{ transform: rotate(180deg); }
-.total-mode:disabled{ cursor: default; }
-.total-mode:disabled:hover{ background: none; }
-.total-mode:disabled svg{ display: none; }
 .card p{ margin-top: 8px; font-size: clamp(15px, 4.6vw, 22px); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .card.income p{ color: var(--money-in-soft); }
 .card.expense p{ color: var(--money-out-soft); }

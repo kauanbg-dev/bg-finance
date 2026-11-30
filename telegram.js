@@ -205,7 +205,7 @@ function helpText() {
     `No app, abra Ajustes e gere um código. Depois mande para ${escapeHtml(bot)}:`,
     '<code>/vincular CODIGO</code>',
     '',
-    '<code>/saldo</code> mês atual',
+    '<code>/saldo</code> saldo total e resumo do mês',
     '<code>/dividas</code> o que falta pagar',
     '<code>/proximo</code> quanto pagar no mês que vem',
     '<code>/vence</code> o que vence este mês',
@@ -260,21 +260,32 @@ async function linkChat(chatId, code) {
 async function monthSummary(userId) {
   const result = await db.query(
     `SELECT
-       COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0) AS income,
-       COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0) AS expense
+       COALESCE(SUM(amount) FILTER (
+         WHERE type = 'income'
+           AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') =
+               TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')
+       ), 0) AS monthly_income,
+       COALESCE(SUM(amount) FILTER (
+         WHERE type = 'expense'
+           AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') =
+               TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')
+       ), 0) AS monthly_expense,
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE -amount END), 0) AS total_balance
      FROM transactions
-     WHERE user_id = $1
-       AND TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') = TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')`,
+     WHERE user_id = $1`,
     [userId]
   );
-  const income = Number(result.rows[0].income);
-  const expense = Number(result.rows[0].expense);
+  const income = Number(result.rows[0].monthly_income);
+  const expense = Number(result.rows[0].monthly_expense);
+  const totalBalance = Number(result.rows[0].total_balance);
   const month = new Date().toLocaleDateString('pt-BR', { month: 'long', timeZone: 'America/Sao_Paulo' });
   return [
+    `<b>Saldo total: ${money(totalBalance)}</b>`,
+    '',
     `<b>${escapeHtml(month)}</b>`,
     `Receitas: ${money(income)}`,
     `Despesas: ${money(expense)}`,
-    `Saldo: ${money(income - expense)}`,
+    `Resultado: ${money(income - expense)}`,
   ].join('\n');
 }
 
@@ -364,7 +375,7 @@ async function handleMessage(message) {
       return;
     }
     const user = await linkChat(chat.id, code);
-    await send(chat.id, user ? `Conta ligada${user.name ? `, ${escapeHtml(user.name)}` : ''}. Manda <code>/saldo</code> para ver o mês.` : 'Código inválido ou vencido. Gere outro em Ajustes.');
+    await send(chat.id, user ? `Conta ligada${user.name ? `, ${escapeHtml(user.name)}` : ''}. Manda <code>/saldo</code> para ver seu saldo total.` : 'Código inválido ou vencido. Gere outro em Ajustes.');
     return;
   }
 

@@ -652,8 +652,17 @@ function previewAdvisorAsk(message) {
     const rows = allTransactions.filter((t) => String(t.date).slice(0, 7) === month);
     const income = rows.filter((t) => t.type === "income").reduce((s, t) => s + Number(t.amount), 0);
     const expense = rows.filter((t) => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
+    const totalBalance = allTransactions.reduce(
+      (sum, t) => sum + (t.type === "income" ? Number(t.amount) : -Number(t.amount)),
+      0
+    );
     return {
-      answer: `Receitas: ${moneyPt(income)}\nDespesas: ${moneyPt(expense)}\nSaldo: ${moneyPt(income - expense)}`,
+      answer: [
+        `Saldo total: ${moneyPt(totalBalance)}`,
+        `• Receitas deste mês: ${moneyPt(income)}`,
+        `• Despesas deste mês: ${moneyPt(expense)}`,
+        `• Resultado deste mês: ${moneyPt(income - expense)}`,
+      ].join("\n"),
     };
   }
   if (
@@ -2364,41 +2373,17 @@ function deltaText(now, before) {
   return `${arrow} ${Math.abs(pct).toFixed(0)}% vs mês anterior`;
 }
 
-// varre todas as transações a cada render. por enquanto tá ok, se ficar lento cachear por mês
-function accountBalance(upToMonth) {
+// O saldo principal representa a conta inteira; filtros só alteram a análise do período.
+function accountBalance() {
   return allTransactions.reduce((sum, t) => {
-    if (upToMonth && txDate(t).slice(0, 7) > upToMonth) return sum;
     return sum + (t.type === "income" ? Number(t.amount) : -Number(t.amount));
   }, 0);
 }
 
-const TOTAL_MODE_KEY = "bg-finance-total-mode";
-
-function paintTotalMode(hasMonth) {
-  const button = document.getElementById("total-mode");
-  const label = document.getElementById("total-label");
-  const monthOnly = hasMonth && localStorage.getItem(TOTAL_MODE_KEY) === "month";
-  if (button) {
-    button.disabled = !hasMonth;
-    button.setAttribute("aria-pressed", monthOnly ? "true" : "false");
-    button.setAttribute("aria-label", monthOnly ? "Saldo do mês. Mostrar o saldo total" : "Saldo total. Mostrar só o saldo do mês");
-  }
-  if (label) label.textContent = hasMonth ? (monthOnly ? "Saldo do mês" : "Saldo total") : "Saldo";
-  return monthOnly;
-}
-
-document.getElementById("total-mode")?.addEventListener("click", () => {
-  const next = localStorage.getItem(TOTAL_MODE_KEY) === "month" ? "total" : "month";
-  localStorage.setItem(TOTAL_MODE_KEY, next);
-  renderDashboard();
-});
-
 function renderCards(rows, income, expense) {
   const filters = currentFilters();
   const net = income - expense;
-  const balance = accountBalance(filters.month);
-  const monthOnly = paintTotalMode(Boolean(filters.month));
-  const total = monthOnly ? net : balance;
+  const total = accountBalance();
   const rate = income > 0 ? ((income - expense) / income) * 100 : 0;
   incomeDisplay.textContent = money(income);
   expenseDisplay.textContent = money(expense);
@@ -2421,11 +2406,8 @@ function renderCards(rows, income, expense) {
     expenseHint.textContent = `${m} saída${m === 1 ? "" : "s"}`;
     incomeHint.className = expenseHint.className = "card-hint";
   }
-  if (monthOnly) {
-    totalHint.textContent = `Total acumulado: ${money(balance)}`;
-    totalHint.className = `card-hint ${balance >= 0 ? "good" : "bad"}`;
-  } else if (filters.month) {
-    totalHint.textContent = `${net >= 0 ? "+" : "−"}${money(Math.abs(net))} neste mês`;
+  if (filters.month) {
+    totalHint.textContent = `${net >= 0 ? "+" : "−"}${money(Math.abs(net))} no mês selecionado`;
     totalHint.className = `card-hint ${net >= 0 ? "good" : "bad"}`;
   } else {
     totalHint.textContent = total >= 0 ? "Você está no positivo" : "Gastos acima das receitas";
