@@ -202,8 +202,8 @@ async function buildContext(userId) {
       [userId]
     ),
     db.query(
-      `SELECT description, amount::float8 AS amount, type,
-              TO_CHAR(date AT TIME ZONE 'America/Sao_Paulo', 'DD/MM') AS day,
+      `SELECT t.description, t.amount::float8 AS amount, t.type,
+              TO_CHAR(t.date AT TIME ZONE 'America/Sao_Paulo', 'DD/MM') AS day,
               COALESCE(c.name, 'Outros') AS category
        FROM transactions t
        LEFT JOIN categories c ON c.id = t.category_id
