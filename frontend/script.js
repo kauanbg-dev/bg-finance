@@ -15,6 +15,7 @@ try {
 } catch {
   /* segue com o query string */
 }
+const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
 
 function fitWatch() {
   // O teclado virtual reduz innerHeight/visualViewport. screen mantém o tamanho
@@ -355,6 +356,10 @@ const dialogOk = document.getElementById("dialog-ok");
 const dialogCancel = document.getElementById("dialog-cancel");
 let closeActiveDialog = null;
 
+function syncModalLock() {
+  document.body.classList.toggle("modal-lock", Boolean(document.querySelector(".modal:not(.hidden)")));
+}
+
 function askDialog({ title, text = "", placeholder = "", okLabel = "Confirmar", cancelLabel = "Cancelar", input = false, inputType = "text", danger = false }) {
   return new Promise((resolve) => {
     dialogTitle.textContent = title;
@@ -369,6 +374,7 @@ function askDialog({ title, text = "", placeholder = "", okLabel = "Confirmar", 
     dialogOk.classList.toggle("danger", danger);
     dialog.classList.add("dialog-arming");
     dialog.classList.remove("hidden");
+    syncModalLock();
     let armed = false;
     const arm = () => {
       if (armed || dialog.classList.contains("hidden")) return;
@@ -382,6 +388,7 @@ function askDialog({ title, text = "", placeholder = "", okLabel = "Confirmar", 
     const finish = (value) => {
       clearTimeout(armTimer);
       dialog.classList.add("hidden");
+      syncModalLock();
       dialog.classList.remove("dialog-arming");
       dialogInput.type = "text";
       dialogOk.classList.remove("danger");
@@ -1579,6 +1586,7 @@ const profilePassword2 = document.getElementById("profile-password2");
 
 function closeProfileModal() {
   profileModal?.classList.add("hidden");
+  syncModalLock();
   profileForm?.reset();
 }
 
@@ -1590,7 +1598,8 @@ function openProfileModal() {
   if (profilePassword) profilePassword.value = "";
   if (profilePassword2) profilePassword2.value = "";
   profileModal?.classList.remove("hidden");
-  profileName?.focus();
+  syncModalLock();
+  if (finePointer.matches) profileName?.focus();
 }
 
 document.getElementById("edit-profile")?.addEventListener("click", openProfileModal);
@@ -1788,11 +1797,13 @@ function openEditModal(t) {
   editIncomeBtn.classList.toggle("active", t.type === "income");
   editExpenseBtn.classList.toggle("active", t.type === "expense");
   editModal.classList.remove("hidden");
-  editDescription.focus();
+  syncModalLock();
+  if (finePointer.matches) editDescription.focus();
 }
 
 function closeEditModal() {
   editModal.classList.add("hidden");
+  syncModalLock();
   editingTransaction = null;
 }
 
@@ -4045,9 +4056,9 @@ function openEntryForm(target, focus) {
   target.classList.remove("hidden");
   if (sheetTitle) sheetTitle.textContent = sheetTitleFor(target);
   txModal.classList.remove("hidden");
-  document.body.classList.add("modal-lock");
+  syncModalLock();
   const field = focus || target.querySelector("input:not([type='hidden']):not(:disabled)");
-  requestAnimationFrame(() => field?.focus({ preventScroll: true }));
+  if (finePointer.matches) requestAnimationFrame(() => field?.focus({ preventScroll: true }));
 }
 
 function closeEntryForm(target) {
@@ -4055,9 +4066,7 @@ function closeEntryForm(target) {
   const stillOpen = sheetBody?.querySelector("form.entry-form:not(.hidden)");
   if (stillOpen) return;
   txModal?.classList.add("hidden");
-  if (editModal?.classList.contains("hidden") && dialog?.classList.contains("hidden")) {
-    document.body.classList.remove("modal-lock");
-  }
+  syncModalLock();
 }
 
 function resetTxForm() {
@@ -4104,7 +4113,7 @@ function bindEntryForms() {
 const VIEWS = new Set(["home", "debts", "subs", "savings", "settings", "cards", "advisor"]);
 // mesma regra do CSS: celular em pé ou deitado abre o chat em tela cheia
 const advisorPhone = window.matchMedia("(max-width: 719px), (max-height: 500px)");
-const advisorFinePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+const advisorFinePointer = finePointer;
 let advisorPrevView = "home";
 let advisorPushed = false;
 let debts = [];
