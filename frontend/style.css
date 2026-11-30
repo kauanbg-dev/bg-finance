@@ -822,6 +822,55 @@ input[type="number"]{
   max-width: 100%;
 }
 .salary-card .btn{ flex: none; min-height: 36px; padding: 6px 12px; }
+.onboard{
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: grid;
+  place-items: end center;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(2, 6, 23, .72);
+  backdrop-filter: blur(10px);
+}
+.onboard.hidden{ display: none; }
+.onboard-card{
+  width: min(440px, 100%);
+  max-height: min(92vh, 720px);
+  overflow: auto;
+  padding: 22px 20px 18px;
+  border-radius: 22px;
+  background: var(--menu);
+  border: 1px solid rgba(var(--wash), .1);
+  box-shadow: 0 24px 80px rgba(0,0,0,.45);
+}
+.onboard-step{
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--money-in);
+}
+.onboard-card h2{
+  margin: 0 0 8px;
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -.03em;
+}
+.onboard-card > .muted{ margin-bottom: 18px; }
+.onboard-pane .field{ margin-bottom: 12px; }
+.onboard-actions{
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.onboard-actions .btn{ width: 100%; min-height: 48px; }
+body.onboard-lock{ overflow: hidden; }
+@media (min-width: 720px){
+  .onboard{ place-items: center; }
+  .onboard-card{ border-radius: 24px; }
+}
 .due-strip{
   display: flex;
   align-items: center;
@@ -3361,6 +3410,10 @@ html.watch .piggy-icon{ width: 12px; height: 12px; }
 html.watch .salary-card{ padding: 8px 10px; margin-bottom: 8px; }
 html.watch .salary-open strong{ font-size: 13px; }
 html.watch .salary-card .btn{ min-height: 28px; padding: 4px 8px; font-size: 11px; }
+html.watch .onboard{ padding: 8px; }
+html.watch .onboard-card{ padding: 12px 10px; border-radius: 14px; }
+html.watch .onboard-card h2{ font-size: 16px; }
+html.watch .onboard-actions .btn{ min-height: 32px; }
 html.watch .due-strip{
   margin-bottom: 8px;
   padding: 8px 10px;

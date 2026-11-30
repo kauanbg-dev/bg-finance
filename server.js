@@ -1648,10 +1648,14 @@ const CHART_KEYS = ['flow', 'category', 'mix', 'daily'];
 const DEBT_KINDS = ['credit_card', 'loan', 'other'];
 
 function chartSettings(raw) {
-  const src = raw && typeof raw.charts === 'object' && raw.charts ? raw.charts : {};
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const chartsSrc = src.charts && typeof src.charts === 'object' ? src.charts : {};
   const charts = {};
-  for (const key of CHART_KEYS) charts[key] = src[key] !== false;
-  return { charts };
+  for (const key of CHART_KEYS) charts[key] = chartsSrc[key] !== false;
+  const status = src.onboarding && (src.onboarding.status === 'done' || src.onboarding.status === 'skipped')
+    ? src.onboarding.status
+    : null;
+  return { charts, onboarding: { status } };
 }
 
 app.get('/settings', auth, async (req, res) => {
@@ -1661,22 +1665,32 @@ app.get('/settings', auth, async (req, res) => {
 });
 
 app.put('/settings', auth, async (req, res) => {
-  const incoming = req.body && req.body.charts;
-  if (!incoming || typeof incoming !== 'object') {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const incomingCharts = body.charts && typeof body.charts === 'object' ? body.charts : null;
+  const incomingOnboard = body.onboarding && typeof body.onboarding === 'object' ? body.onboarding : null;
+  if (!incomingCharts && !incomingOnboard) {
     return res.status(400).json({ error: 'Dados invalidos' });
   }
 
   const current = await db.query('SELECT settings FROM users WHERE id = $1', [req.user.id]);
   if (!current.rows[0]) return res.status(404).json({ error: 'Usuario nao encontrado' });
 
-  const next = chartSettings(current.rows[0].settings).charts;
-  for (const key of CHART_KEYS) {
-    if (typeof incoming[key] === 'boolean') next[key] = incoming[key];
+  const next = chartSettings(current.rows[0].settings);
+  if (incomingCharts) {
+    for (const key of CHART_KEYS) {
+      if (typeof incomingCharts[key] === 'boolean') next.charts[key] = incomingCharts[key];
+    }
   }
+  if (incomingOnboard && (incomingOnboard.status === 'done' || incomingOnboard.status === 'skipped')) {
+    next.onboarding = { status: incomingOnboard.status };
+  }
+
+  const payload = { charts: next.charts };
+  if (next.onboarding.status) payload.onboarding = { status: next.onboarding.status };
 
   const saved = await db.query(
     `UPDATE users SET settings = $1::jsonb WHERE id = $2 RETURNING settings`,
-    [JSON.stringify({ charts: next }), req.user.id]
+    [JSON.stringify(payload), req.user.id]
   );
   return res.json(chartSettings(saved.rows[0].settings));
 });

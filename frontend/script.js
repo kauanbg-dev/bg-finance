@@ -432,7 +432,7 @@ let previewProfile = {
   avatar: null,
 };
 
-let previewSettings = { charts: { flow: true, category: true, mix: true, daily: true } };
+let previewSettings = { charts: { flow: true, category: true, mix: true, daily: true }, onboarding: { status: null } };
 let previewTelegram = { linked: false };
 let previewDebts = [];
 let previewSubs = [];
@@ -868,8 +868,11 @@ function previewApi(method, url, body) {
     return [];
   }
   if (url === "/settings") {
-    if (method === "PUT" && body?.charts) previewSettings = { charts: { ...previewSettings.charts, ...body.charts } };
-    return { charts: { ...previewSettings.charts } };
+    if (method === "PUT") {
+      if (body?.charts) previewSettings.charts = { ...previewSettings.charts, ...body.charts };
+      if (body?.onboarding) previewSettings.onboarding = { status: body.onboarding.status || null };
+    }
+    return { charts: { ...previewSettings.charts }, onboarding: { ...previewSettings.onboarding } };
   }
   if (url === "/imports/statement" && method === "POST") {
     let added = 0;
@@ -3033,12 +3036,19 @@ async function loadTransactions() {
 let incomes = [];
 let editingIncomeId = null;
 let incomePostedNotice = false;
+let onboardingStatus = null;
+const ONBOARD_PREVIEW_KEY = "bg-onboard";
 
-function fillIncomeDays() {
-  const select = document.getElementById("income-day");
+function fillDaySelect(select) {
   if (!select || select.dataset.filled) return;
   select.innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">Dia ${i + 1}</option>`).join("");
   select.dataset.filled = "1";
+}
+
+function fillIncomeDays() {
+  fillDaySelect(document.getElementById("income-day"));
+  fillDaySelect(document.getElementById("onboard-salary-day"));
+  fillDaySelect(document.getElementById("onboard-bill-day"));
 }
 
 function upcomingPayDates(payDay, count = 3) {
@@ -3188,6 +3198,183 @@ function bindIncomes() {
     } finally {
       if (submit) submit.disabled = false;
     }
+  });
+}
+
+function onboardHello() {
+  const name = String(currentUser?.name || "").trim().split(/\s+/)[0];
+  return name && name.toLowerCase() !== "conta" ? name : "";
+}
+
+function showOnboardPane(name) {
+  const steps = { ask: "1 de 3", salary: "2 de 3", bill: "3 de 3", done: "Pronto" };
+  const titles = {
+    ask: onboardHello() ? `Oi, ${onboardHello()}. Quer um primeiro contato?` : "Quer um primeiro contato?",
+    salary: "Quanto cai na conta por mês?",
+    bill: "Tem um gasto fixo que pesa todo mês?",
+    done: "Tudo certo. Você pode mudar isso depois.",
+  };
+  const texts = {
+    ask: "Dá pra salvar o salário e um gasto fixo agora. Se clicar em não, o painel continua do jeito que está.",
+    salary: "Fica salvo na sua conta. No dia combinado o app lança a receita sozinho.",
+    bill: "Aluguel, escola, plano de saúde. Se não tiver, pula.",
+    done: "O salário continua editável no Painel. Toque no card verde quando quiser mudar o valor ou o dia.",
+  };
+  document.getElementById("onboard-step").textContent = steps[name] || "";
+  document.getElementById("onboard-title").textContent = titles[name] || "";
+  document.getElementById("onboard-text").textContent = texts[name] || "";
+  document.querySelectorAll("[data-onboard-pane]").forEach((pane) => {
+    pane.classList.toggle("hidden", pane.dataset.onboardPane !== name);
+  });
+}
+
+function openOnboard() {
+  const root = document.getElementById("onboard");
+  if (!root) return;
+  fillIncomeDays();
+  const day = document.getElementById("onboard-salary-day");
+  const billDay = document.getElementById("onboard-bill-day");
+  if (day) day.value = "5";
+  if (billDay) billDay.value = "10";
+  showOnboardPane("ask");
+  root.hidden = false;
+  root.classList.remove("hidden");
+  document.body.classList.add("onboard-lock");
+}
+
+function closeOnboard() {
+  const root = document.getElementById("onboard");
+  if (!root) return;
+  root.hidden = true;
+  root.classList.add("hidden");
+  document.body.classList.remove("onboard-lock");
+}
+
+async function saveOnboarding(status) {
+  onboardingStatus = status;
+  try {
+    if (previewMode) sessionStorage.setItem(ONBOARD_PREVIEW_KEY, status);
+  } catch {
+    /* mock local */
+  }
+  try {
+    await api("PUT", "/settings", { onboarding: { status } });
+  } catch {
+    /* o painel segue mesmo se o ajuste nao gravar */
+  }
+}
+
+function accountLooksUsed() {
+  return Boolean(
+    allTransactions.length
+    || incomes.length
+    || (typeof wallet !== "undefined" && wallet.length)
+    || debts.length
+    || subscriptions.length
+    || savings.length
+  );
+}
+
+async function maybeOnboard() {
+  if (previewMode) {
+    try {
+      if (sessionStorage.getItem(ONBOARD_PREVIEW_KEY)) return;
+    } catch {
+      /* segue */
+    }
+    if (previewSettings.onboarding?.status) return;
+    openOnboard();
+    return;
+  }
+  if (onboardingStatus === "done" || onboardingStatus === "skipped") return;
+  if (accountLooksUsed()) {
+    await saveOnboarding("done");
+    return;
+  }
+  openOnboard();
+}
+
+async function saveOnboardSalary() {
+  const name = document.getElementById("onboard-salary-name")?.value.trim() || "Salário";
+  const amount = parseAmount(document.getElementById("onboard-salary-amount")?.value || "");
+  const payDay = Number(document.getElementById("onboard-salary-day")?.value || 5);
+  if (Number.isNaN(amount) || amount <= 0) {
+    toast("Informe o valor do salário. Use por exemplo 4800,00", "error");
+    document.getElementById("onboard-salary-amount")?.focus();
+    return false;
+  }
+  const body = { name, amount, pay_day: payDay, next_date: nextPayDate(payDay), active: true };
+  const current = incomes.find((item) => item.active !== false);
+  const saved = current
+    ? await api("PUT", `/incomes/${current.id}`, body)
+    : await api("POST", "/incomes", body);
+  await loadIncomes();
+  await loadTransactions();
+  noticePostedIncomes(saved?.posted);
+  return true;
+}
+
+async function saveOnboardBill() {
+  const name = document.getElementById("onboard-bill-name")?.value.trim() || "Aluguel";
+  const raw = document.getElementById("onboard-bill-amount")?.value || "";
+  if (!String(raw).trim()) return true;
+  const amount = parseAmount(raw);
+  if (Number.isNaN(amount) || amount <= 0) {
+    toast("Valor inválido. Use por exemplo 1500,00 — ou deixe em branco para pular.", "error");
+    document.getElementById("onboard-bill-amount")?.focus();
+    return false;
+  }
+  const dueDay = Number(document.getElementById("onboard-bill-day")?.value || 10);
+  const due = paydayOn(Number(today().slice(0, 4)), Number(today().slice(5, 7)), dueDay);
+  await api("POST", "/subscriptions", {
+    name,
+    amount,
+    due_date: due,
+    cycle: "monthly",
+    notes: "",
+    active: true,
+    pay_with: "other",
+  });
+  await loadSubscriptions();
+  return true;
+}
+
+function bindOnboard() {
+  document.getElementById("onboard-yes")?.addEventListener("click", () => showOnboardPane("salary"));
+  document.getElementById("onboard-no")?.addEventListener("click", async () => {
+    await saveOnboarding("skipped");
+    closeOnboard();
+  });
+  document.getElementById("onboard-salary")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      if (await saveOnboardSalary()) showOnboardPane("bill");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+  document.getElementById("onboard-bill")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      if (!(await saveOnboardBill())) return;
+      await saveOnboarding("done");
+      showOnboardPane("done");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+  document.querySelectorAll("[data-onboard-skip]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const next = btn.dataset.onboardSkip;
+      if (next === "done") await saveOnboarding("done");
+      showOnboardPane(next);
+      if (next === "done") {
+        /* espera a pessoa ler o recado */
+      }
+    });
+  });
+  document.getElementById("onboard-finish")?.addEventListener("click", () => {
+    closeOnboard();
   });
 }
 
@@ -3841,6 +4028,7 @@ async function loadSettings() {
       chartPrefs = data.charts;
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({ charts: chartPrefs }));
     }
+    onboardingStatus = data?.onboarding?.status || null;
   } catch {
     /* usa os ajustes que ja estavam no aparelho */
   }
@@ -7056,6 +7244,7 @@ window.addEventListener("pageshow", (event) => {
   bindTelegram();
   bindAdvisor();
   bindIncomes();
+  bindOnboard();
   const start = viewFromHash();
   if (start !== "home") showView(start, false);
   if (previewMode) allTransactions = demoTransactions();
@@ -7076,6 +7265,7 @@ window.addEventListener("pageshow", (event) => {
     toast(err.message || "Não foi possível carregar o painel", "error");
   }
   revealApp();
+  await maybeOnboard();
 })();
 
 /* ---------- controles customizados ---------- */
