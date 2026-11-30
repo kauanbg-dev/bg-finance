@@ -822,6 +822,15 @@ input[type="number"]{
   max-width: 100%;
 }
 .salary-card .btn{ flex: none; min-height: 36px; padding: 6px 12px; }
+.salary-card.is-late{
+  background: color-mix(in srgb, #f87171 12%, var(--panel));
+  border-color: color-mix(in srgb, #f87171 42%, transparent);
+}
+.salary-card.is-late .salary-kicker{ color: var(--money-out); }
+.salary-card.is-due:not(.is-late){
+  background: color-mix(in srgb, #fbbf24 14%, var(--panel));
+  border-color: color-mix(in srgb, #fbbf24 40%, transparent);
+}
 .onboard{
   position: fixed;
   inset: 0;

@@ -205,7 +205,7 @@ async function buildContext(userId) {
       [userId]
     ),
     db.query(
-      `SELECT name, amount::float8 AS amount, pay_day, next_date::text AS next_date
+      `SELECT name, amount::float8 AS amount, pay_day, pay_kind, next_date::text AS next_date, missed
        FROM income_schedules
        WHERE user_id = $1 AND active = TRUE
        ORDER BY next_date, id
@@ -260,7 +260,15 @@ async function buildContext(userId) {
     `Despesas do mês: ${plainMoney(expense)}`,
     `Resultado do mês: ${plainMoney(monthlyResult)}${savingsRate == null ? '' : ` (${savingsRate}% das receitas)`}`,
     salaries.rows.length
-      ? `Salários cadastrados: ${salaries.rows.map((row) => `${row.name} ${plainMoney(row.amount)} todo dia ${row.pay_day} (próximo ${formatDay(row.next_date)})`).join('; ')}`
+      ? `Salários cadastrados: ${salaries.rows.map((row) => {
+          const kind = row.pay_kind === 'business'
+            ? `${row.pay_day}º dia útil`
+            : row.pay_kind === 'biweekly'
+              ? `quinzenal (dia ${row.pay_day} e dia ${Math.min(Number(row.pay_day) + 15, 31)})`
+              : `todo dia ${row.pay_day}`;
+          const late = row.missed || String(row.next_date || '').slice(0, 10) < `${String(now.year).padStart(4, '0')}-${String(now.month).padStart(2, '0')}-${String(now.day).padStart(2, '0')}`;
+          return `${row.name} ${plainMoney(row.amount)} ${kind} (próximo ${formatDay(row.next_date)}${late ? ', atrasado até a pessoa confirmar se caiu' : ', só lança depois que a pessoa confirmar se caiu'})`;
+        }).join('; ')}`
       : 'Salários cadastrados: nenhum (a pessoa ainda não definiu o valor/dia)',
     '',
     ...listBlock(
