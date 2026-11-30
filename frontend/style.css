@@ -962,34 +962,6 @@ body.onboard-lock .advisor-fab{ display: none !important; }
   .onboard-actions{ background: var(--menu); }
   .onboard:has([data-onboard-pane="ask"]:not(.hidden)) .onboard-head{ flex: none; }
 }
-html.kb-open .onboard{
-  inset: auto;
-  top: var(--vv-top, 0px);
-  left: 0;
-  right: 0;
-  height: var(--vv-height, 100dvh);
-  padding: 0;
-}
-html.kb-open .onboard-card{
-  height: 100%;
-  max-height: none;
-  padding-top: 12px;
-  padding-bottom: 12px;
-}
-html.kb-open .onboard:has([data-onboard-pane="ask"]:not(.hidden)) .onboard-head{ flex: none; }
-html.kb-open .modal{
-  inset: auto;
-  top: var(--vv-top, 0px);
-  left: 0;
-  right: 0;
-  height: var(--vv-height, 100dvh);
-}
-html.kb-open .tx-sheet{
-  max-height: 100%;
-  height: 100%;
-  border-radius: 16px 16px 0 0;
-  padding-bottom: 12px;
-}
 .due-strip{
   display: flex;
   align-items: center;
@@ -2932,7 +2904,7 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
   z-index: 40;
   left: var(--edge);
   right: var(--edge-right);
-  bottom: calc(12px + env(safe-area-inset-bottom) + var(--vv-shift, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
@@ -3613,7 +3585,7 @@ html.watch .add-launch svg{ width: 14px; height: 14px; }
 html.watch .tabbar{
   left: 6px;
   right: 6px;
-  bottom: calc(4px + env(safe-area-inset-bottom) + var(--vv-shift, 0px));
+  bottom: calc(4px + env(safe-area-inset-bottom));
   gap: 0;
   padding: 2px;
   border-radius: 14px;
@@ -3706,7 +3678,7 @@ html.watch-round .boot-screen{ padding: 18%; }
   position: fixed;
   z-index: 36;
   right: max(16px, env(safe-area-inset-right));
-  bottom: calc(88px + env(safe-area-inset-bottom) + var(--vv-shift, 0px));
+  bottom: calc(88px + env(safe-area-inset-bottom));
   width: 58px;
   height: 58px;
   padding: 0;
@@ -3738,7 +3710,6 @@ html.watch-round .boot-screen{ padding: 18%; }
   outline-offset: 3px;
 }
 html[data-view="advisor"] .advisor-fab,
-html.kb-open .advisor-fab,
 body.onboard-lock .advisor-fab,
 body.modal-lock .advisor-fab{
   display: none;
@@ -3753,7 +3724,7 @@ html.watch .advisor-fab{
   width: 44px;
   height: 44px;
   right: 8px;
-  bottom: calc(52px + env(safe-area-inset-bottom) + var(--vv-shift, 0px));
+  bottom: calc(52px + env(safe-area-inset-bottom));
 }
 /* CONSULTOR (chat) */
 .advisor-shell{
