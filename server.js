@@ -16,6 +16,11 @@ const { passwordProblem } = require('./frontend/password-policy');
 
 const app = express();
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  const ready = req.app.locals.ready;
+  if (typeof ready !== 'function') return next();
+  ready().then(() => next()).catch(next);
+});
 
 app.use(helmet({
   contentSecurityPolicy: {
@@ -51,8 +56,16 @@ function forceHttps(req, res, next) {
 }
 app.use(forceHttps);
 
-const APP_URL = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
+const APP_URL = (
+  process.env.APP_URL
+  || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`)
+  || (process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`)
+  || process.env.RENDER_EXTERNAL_URL
+  || `http://localhost:${process.env.PORT || 3000}`
+).replace(/\/$/, '');
 const corsOrigins = new Set([APP_URL, 'http://localhost:3000', 'http://127.0.0.1:3000']);
+if (process.env.VERCEL_URL) corsOrigins.add(`https://${process.env.VERCEL_URL}`);
+if (process.env.VERCEL_PROJECT_PRODUCTION_URL) corsOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
 app.use(cors({
   origin(origin, cb) {
     if (!origin || corsOrigins.has(String(origin).replace(/\/$/, ''))) return cb(null, true);
@@ -2711,6 +2724,15 @@ app.delete('/transactions/:id', auth, async (req, res) => {
   return res.json({ deleted: result.rowCount });
 });
 
+app.get('/cron/sweep', async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.get('authorization') !== `Bearer ${secret}`) {
+    return res.status(401).json({ error: 'Nao autorizado' });
+  }
+  await sweepStale();
+  return res.json({ ok: true });
+});
+
 // o express 5 já joga pra cá qualquer erro de rota async, então as rotas não precisam de try/catch
 // JSON quebrado ou corpo grande demais chegam com status 4xx do body-parser
 app.use((err, req, res, next) => {
@@ -2741,24 +2763,40 @@ async function sweepStale() {
 
 const PORT = process.env.PORT || 3000;
 
-db.initDatabase()
-  .then(() => telegram.start())
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`Servidor rodando na porta ${PORT}`);
-      console.log(MAIL_READY ? 'E-mail de senha: provedor configurado' : 'E-mail de senha: sem BREVO_API_KEY nem RESEND_API_KEY');
-      console.log(MAIL_READY ? 'Confirmacao de e-mail no cadastro: ligada' : 'Confirmacao de e-mail no cadastro: desligada (sem provedor de e-mail)');
-      console.log(
-        advisor.aiConfigured()
-          ? 'Consultor IA: ligado'
-          : 'Consultor IA: desligado (sem GROQ_API_KEY / OPENAI_API_KEY / AI_GATEWAY_API_KEY)'
-      );
-      console.log(`APP_URL: ${APP_URL}`);
+let booted = null;
+function boot() {
+  if (!booted) {
+    booted = db.initDatabase()
+      .then(() => telegram.start())
+      .then(() => sweepStale())
+      .catch((err) => {
+        booted = null;
+        throw err;
+      });
+  }
+  return booted;
+}
+app.locals.ready = boot;
+module.exports = app;
+
+if (!process.env.VERCEL) {
+  boot()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Servidor rodando na porta ${PORT}`);
+        console.log(MAIL_READY ? 'E-mail de senha: provedor configurado' : 'E-mail de senha: sem BREVO_API_KEY nem RESEND_API_KEY');
+        console.log(MAIL_READY ? 'Confirmacao de e-mail no cadastro: ligada' : 'Confirmacao de e-mail no cadastro: desligada (sem provedor de e-mail)');
+        console.log(
+          advisor.aiConfigured()
+            ? 'Consultor IA: ligado'
+            : 'Consultor IA: desligado (sem GROQ_API_KEY / OPENAI_API_KEY / AI_GATEWAY_API_KEY)'
+        );
+        console.log(`APP_URL: ${APP_URL}`);
+      });
+      setInterval(sweepStale, 12 * 60 * 60 * 1000).unref();
+    })
+    .catch((err) => {
+      console.error('Erro ao iniciar banco:', err);
+      process.exit(1);
     });
-    sweepStale();
-    setInterval(sweepStale, 12 * 60 * 60 * 1000).unref();
-  })
-  .catch((err) => {
-    console.error('Erro ao iniciar banco:', err);
-    process.exit(1);
-  });
+}
