@@ -780,6 +780,48 @@ input[type="number"]{
 .card.income,
 .card.expense{ order: 3; }
 .card.rate{ order: 4; }
+.salary-card{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, #34d399 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, #34d399 28%, transparent);
+}
+.salary-open{
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.salary-kicker{
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--money-in);
+}
+.salary-open strong{
+  font-size: 16px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.salary-card .btn{ flex: none; min-height: 36px; padding: 6px 12px; }
 .due-strip{
   display: flex;
   align-items: center;
@@ -2469,6 +2511,13 @@ html[data-theme="light"] .card.debt-nextm p{ color: #1d4ed8; }
     "notes notes"
     "actions actions";
 }
+#income-form{
+  grid-template-areas:
+    "name name"
+    "amount due"
+    "notes notes"
+    "actions actions";
+}
 .loans-head{ margin-top: 28px; }
 .loan-summary{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .loan-amount{ display: grid; justify-items: end; gap: 2px; flex: none; }
@@ -3309,6 +3358,9 @@ html.watch .card.total p{ margin-top: 4px; font-size: 15px; }
 html.watch .card-hint{ margin-top: 2px; font-size: 9px; }
 html.watch .card-icon{ width: 22px; height: 22px; border-radius: 8px; }
 html.watch .piggy-icon{ width: 12px; height: 12px; }
+html.watch .salary-card{ padding: 8px 10px; margin-bottom: 8px; }
+html.watch .salary-open strong{ font-size: 13px; }
+html.watch .salary-card .btn{ min-height: 28px; padding: 4px 8px; font-size: 11px; }
 html.watch .due-strip{
   margin-bottom: 8px;
   padding: 8px 10px;
@@ -3979,6 +4031,13 @@ html[data-theme="light"] .advisor-form input{ box-shadow: 0 1px .5px rgba(11, 20
       "amount amount"
       "kind kind"
       "status status"
+      "notes notes"
+      "actions actions";
+  }
+  #sheet-body #income-form{
+    grid-template-areas:
+      "name name"
+      "amount due"
       "notes notes"
       "actions actions";
   }

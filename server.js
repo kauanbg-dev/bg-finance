@@ -11,6 +11,7 @@ const path = require('path');
 const db = require('./database');
 const telegram = require('./telegram');
 const advisor = require('./advisor');
+const incomes = require('./incomes');
 const { passwordProblem } = require('./frontend/password-policy');
 
 const app = express();
@@ -1260,6 +1261,7 @@ app.post('/categories', auth, async (req, res) => {
 });
 
 app.get('/transactions', auth, async (req, res) => {
+  await incomes.postDue(req.user.id);
   const month = String(req.query.month || '').trim();
 
   const params = [req.user.id];
@@ -2221,6 +2223,54 @@ function subscriptionPayload(body) {
     paidDates: JSON.stringify(paidDates),
   };
 }
+
+app.get('/incomes', auth, async (req, res) => {
+  try {
+    return res.json(await incomes.list(req.user.id));
+  } catch (err) {
+    console.error('Erro ao listar salarios:', err);
+    return res.status(500).json({ error: 'Nao foi possivel carregar o salario' });
+  }
+});
+
+app.post('/incomes', auth, async (req, res) => {
+  const payload = incomes.parseSchedule(req.body || {});
+  if (!payload) return res.status(400).json({ error: 'Informe o valor e o dia do pagamento' });
+  const result = await db.query(
+    `INSERT INTO income_schedules (user_id, name, amount, pay_day, next_date, active)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id, name, amount::float8 AS amount, pay_day, next_date::text AS next_date,
+               last_posted_on::text AS last_posted_on, active`,
+    [req.user.id, payload.name, payload.amount, payload.payDay, payload.nextDate, payload.active]
+  );
+  const posted = await incomes.postDue(req.user.id);
+  return res.status(201).json({ ...result.rows[0], posted });
+});
+
+app.put('/incomes/:id', auth, async (req, res) => {
+  const id = Number(req.params.id);
+  const payload = incomes.parseSchedule(req.body || {});
+  if (!id || !payload) return res.status(400).json({ error: 'Informe o valor e o dia do pagamento' });
+  const result = await db.query(
+    `UPDATE income_schedules
+     SET name = $1, amount = $2, pay_day = $3, next_date = $4, active = $5
+     WHERE id = $6 AND user_id = $7
+     RETURNING id, name, amount::float8 AS amount, pay_day, next_date::text AS next_date,
+               last_posted_on::text AS last_posted_on, active`,
+    [payload.name, payload.amount, payload.payDay, payload.nextDate, payload.active, id, req.user.id]
+  );
+  if (!result.rows[0]) return res.status(404).json({ error: 'Salario nao encontrado' });
+  const posted = await incomes.postDue(req.user.id);
+  return res.json({ ...result.rows[0], posted });
+});
+
+app.delete('/incomes/:id', auth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Dados invalidos' });
+  const result = await db.query('DELETE FROM income_schedules WHERE id = $1 AND user_id = $2', [id, req.user.id]);
+  if (!result.rowCount) return res.status(404).json({ error: 'Salario nao encontrado' });
+  return res.json({ deleted: 1 });
+});
 
 app.get('/subscriptions', auth, async (req, res) => {
   const result = await db.query(
