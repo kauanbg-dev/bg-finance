@@ -6229,6 +6229,7 @@ function bindAdvisor() {
     btn.addEventListener("mousedown", keepFocus);
     btn.addEventListener("click", () => askAdvisor(btn.dataset.ask));
   });
+  document.getElementById("advisor-fab")?.addEventListener("click", () => showView("advisor"));
   document.getElementById("advisor-clear")?.addEventListener("click", clearAdvisorChat);
   document.getElementById("advisor-back")?.addEventListener("click", closeAdvisor);
   document.getElementById("advisor-jump")?.addEventListener("click", () => scrollAdvisorToEnd(true));
