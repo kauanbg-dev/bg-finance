@@ -13,6 +13,9 @@ const pool = new Pool({
   connectionString: dbUrl,
   // obs: se a URL tiver ?sslmode=..., o pg usa o da URL e ignora isso aqui
   ssl: { rejectUnauthorized: true },
+  // na Vercel cada função é curta; uma conexão basta e o Neon não estoura o limite
+  max: process.env.VERCEL ? 1 : 10,
+  idleTimeoutMillis: process.env.VERCEL ? 5000 : 10000,
 });
 
 pool.on('connect', () => {
