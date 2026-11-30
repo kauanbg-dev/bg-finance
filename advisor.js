@@ -173,7 +173,7 @@ async function buildContext(userId) {
   const now = spParts();
   const today = `${monthKey(now.year, now.month)}-${String(now.day).padStart(2, '0')}`;
   const next = shiftMonth(now.year, now.month, 1);
-  const [summary, cats, subs, debts, recent, items] = await Promise.all([
+  const [summary, cats, salaries, subs, debts, recent, items] = await Promise.all([
     db.query(
       `SELECT
          COALESCE(SUM(amount) FILTER (
@@ -201,6 +201,14 @@ async function buildContext(userId) {
              TO_CHAR(NOW() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')
        GROUP BY COALESCE(c.name, 'Outros')
        ORDER BY total DESC
+       LIMIT 6`,
+      [userId]
+    ),
+    db.query(
+      `SELECT name, amount::float8 AS amount, pay_day, next_date::text AS next_date
+       FROM income_schedules
+       WHERE user_id = $1 AND active = TRUE
+       ORDER BY next_date, id
        LIMIT 6`,
       [userId]
     ),
@@ -251,6 +259,9 @@ async function buildContext(userId) {
     `Receitas do mês: ${plainMoney(income)}`,
     `Despesas do mês: ${plainMoney(expense)}`,
     `Resultado do mês: ${plainMoney(monthlyResult)}${savingsRate == null ? '' : ` (${savingsRate}% das receitas)`}`,
+    salaries.rows.length
+      ? `Salários cadastrados: ${salaries.rows.map((row) => `${row.name} ${plainMoney(row.amount)} todo dia ${row.pay_day} (próximo ${formatDay(row.next_date)})`).join('; ')}`
+      : 'Salários cadastrados: nenhum (a pessoa ainda não definiu o valor/dia)',
     '',
     ...listBlock(
       'Atrasados',

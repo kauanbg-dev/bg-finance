@@ -437,6 +437,7 @@ let previewTelegram = { linked: false };
 let previewDebts = [];
 let previewSubs = [];
 let previewSavings = [];
+let previewIncomes = [];
 
 function seedPreviewDebts() {
   if (previewDebts.length) return;
@@ -523,6 +524,83 @@ function seedPreviewCards() {
       ],
     },
   ];
+}
+
+function paydayOn(year, month, payDay) {
+  const last = new Date(year, month, 0).getDate();
+  const day = Math.min(Math.max(1, Number(payDay) || 1), last);
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+function nextPayDate(payDay, from = today()) {
+  const [year, month] = String(from).slice(0, 10).split("-").map(Number);
+  const thisMonth = paydayOn(year, month, payDay);
+  if (thisMonth >= from) return thisMonth;
+  const next = shiftMonth(`${year}-${pad(month)}`, 1);
+  return paydayOn(Number(next.slice(0, 4)), Number(next.slice(5, 7)), payDay);
+}
+
+function advancePayDate(payDay, current) {
+  const next = shiftMonth(String(current).slice(0, 7), 1);
+  return paydayOn(Number(next.slice(0, 4)), Number(next.slice(5, 7)), payDay);
+}
+
+function seedPreviewIncomes() {
+  if (previewIncomes.length) return;
+  const payDay = 5;
+  const now = today();
+  const thisPay = nextPayDate(payDay, `${now.slice(0, 8)}01`);
+  const posted = thisPay <= now;
+  previewIncomes = [
+    {
+      id: ++previewSeq,
+      name: "Salário",
+      amount: 4800,
+      pay_day: payDay,
+      next_date: posted ? advancePayDate(payDay, thisPay) : thisPay,
+      last_posted_on: posted ? thisPay : `${shiftMonth(now.slice(0, 7), -1)}-${pad(Math.min(payDay, 28))}`,
+      active: true,
+    },
+  ];
+}
+
+function postDuePreviewIncomes() {
+  seedPreviewIncomes();
+  if (!allTransactions.length) allTransactions = demoTransactions();
+  const now = today();
+  const posted = [];
+  previewIncomes.forEach((row) => {
+    if (row.active === false) return;
+    let next = String(row.next_date || "").slice(0, 10);
+    let steps = 0;
+    while (next && next <= now && steps < 24) {
+      steps += 1;
+      const exists = allTransactions.some(
+        (item) =>
+          item.type === "income" &&
+          catKey(item.description) === catKey(row.name) &&
+          sameMoney(item.amount, row.amount) &&
+          txDate(item) === next
+      );
+      if (!exists) {
+        const createdId = ++previewSeq;
+        allTransactions.push({
+          id: createdId,
+          position: createdId,
+          description: row.name,
+          amount: Number(row.amount),
+          type: "income",
+          category_name: "Salário",
+          date: next,
+        });
+        posted.push({ name: row.name, amount: Number(row.amount), date: next });
+      }
+      row.last_posted_on = next;
+      next = advancePayDate(row.pay_day, next);
+    }
+    row.next_date = next;
+  });
+  return posted;
 }
 
 function seedPreviewSavings() {
@@ -722,6 +800,40 @@ function previewAdvisorAsk(message) {
 }
 
 function previewApi(method, url, body) {
+  if (url === "/incomes" || url.startsWith("/incomes/")) {
+    seedPreviewIncomes();
+    const posted = method === "GET" || method === "POST" || method === "PUT" ? postDuePreviewIncomes() : [];
+    const id = url.split("/")[2];
+    if (method === "GET") return { items: previewIncomes.map((item) => ({ ...item })), posted };
+    if (method === "POST") {
+      const created = {
+        id: ++previewSeq,
+        name: body.name || "Salário",
+        amount: Number(body.amount),
+        pay_day: Number(body.pay_day),
+        next_date: body.next_date || nextPayDate(body.pay_day),
+        last_posted_on: null,
+        active: body.active !== false,
+      };
+      previewIncomes.unshift(created);
+      return { ...created, posted: postDuePreviewIncomes() };
+    }
+    const index = previewIncomes.findIndex((item) => String(item.id) === id);
+    if (index < 0) return {};
+    if (method === "PUT") {
+      previewIncomes[index] = {
+        ...previewIncomes[index],
+        ...body,
+        amount: Number(body.amount),
+        pay_day: Number(body.pay_day),
+        next_date: body.next_date || nextPayDate(body.pay_day),
+        active: body.active !== false,
+      };
+      return { ...previewIncomes[index], posted: postDuePreviewIncomes() };
+    }
+    if (method === "DELETE") previewIncomes.splice(index, 1);
+    return { deleted: 1 };
+  }
   if (url === "/advisor/ask" && method === "POST") {
     return previewAdvisorAsk(body?.message || "");
   }
@@ -1119,7 +1231,10 @@ function previewApi(method, url, body) {
   if (method === "POST" && (url.split("/")[3] === "move" || url.split("/")[3] === "place")) {
     return { moved: true, placed: true };
   }
-  if (method === "GET") return allTransactions.map((t) => ({ ...t }));
+  if (method === "GET") {
+    postDuePreviewIncomes();
+    return allTransactions.map((t) => ({ ...t }));
+  }
   if (method === "POST") {
     const createdId = ++previewSeq;
     allTransactions.push({ ...body, id: createdId, position: createdId, category_name: body.category });
@@ -2915,6 +3030,167 @@ async function loadTransactions() {
   renderDashboard();
 }
 
+let incomes = [];
+let editingIncomeId = null;
+let incomePostedNotice = false;
+
+function fillIncomeDays() {
+  const select = document.getElementById("income-day");
+  if (!select || select.dataset.filled) return;
+  select.innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">Dia ${i + 1}</option>`).join("");
+  select.dataset.filled = "1";
+}
+
+function upcomingPayDates(payDay, count = 3) {
+  const dates = [];
+  let next = nextPayDate(payDay);
+  while (dates.length < count) {
+    dates.push(next);
+    next = advancePayDate(payDay, next);
+  }
+  return dates;
+}
+
+function paintIncomePreview() {
+  const hint = document.getElementById("income-preview");
+  if (!hint) return;
+  const amount = parseAmount(document.getElementById("income-amount")?.value || "");
+  const payDay = Number(document.getElementById("income-day")?.value || 5);
+  if (Number.isNaN(amount) || amount <= 0) {
+    hint.textContent = "No dia combinado o app lança a receita sozinho.";
+    return;
+  }
+  const dates = upcomingPayDates(payDay).map((day) => formatDate(day)).join(", ");
+  hint.textContent = `${money(amount)} entra todo mês. Próximos: ${dates}. Se o dia já passou e ainda não tem lançamento, o app completa agora.`;
+}
+
+function renderSalaryCard() {
+  const amountEl = document.getElementById("salary-amount");
+  const nextEl = document.getElementById("salary-next");
+  const edit = document.getElementById("salary-edit");
+  const kicker = document.getElementById("salary-kicker");
+  const active = incomes.filter((item) => item.active !== false);
+  if (!active.length) {
+    if (kicker) kicker.textContent = "Salário";
+    if (amountEl) amountEl.textContent = "Definir quanto entra por mês";
+    if (nextEl) nextEl.textContent = "Lança sozinho no dia que você recebe";
+    if (edit) edit.textContent = "Definir";
+    return;
+  }
+  const total = active.reduce((sum, item) => sum + Number(item.amount), 0);
+  const next = [...active].sort((a, b) => String(a.next_date).localeCompare(String(b.next_date)))[0];
+  if (kicker) kicker.textContent = active.length > 1 ? `${active.length} rendas mensais` : active[0].name;
+  if (amountEl) amountEl.textContent = money(total);
+  if (nextEl) {
+    const when = String(next.next_date || "").slice(0, 10);
+    nextEl.textContent = when ? `Próximo lançamento em ${formatDate(when)}` : "Lança sozinho no dia combinado";
+  }
+  if (edit) edit.textContent = "Editar";
+}
+
+function noticePostedIncomes(posted) {
+  if (!Array.isArray(posted) || !posted.length || incomePostedNotice) return;
+  incomePostedNotice = true;
+  const total = posted.reduce((sum, item) => sum + Number(item.amount), 0);
+  toast(
+    posted.length === 1
+      ? `Salário de ${money(posted[0].amount)} lançado em ${formatDate(posted[0].date)}`
+      : `${posted.length} salários lançados (${money(total)})`
+  );
+}
+
+async function loadIncomes() {
+  try {
+    const data = await api("GET", "/incomes");
+    const items = Array.isArray(data) ? data : data?.items;
+    incomes = Array.isArray(items) ? items : [];
+    noticePostedIncomes(data?.posted);
+  } catch {
+    incomes = [];
+  }
+  renderSalaryCard();
+}
+
+function resetIncomeForm() {
+  editingIncomeId = null;
+  const name = document.getElementById("income-name");
+  const amount = document.getElementById("income-amount");
+  const day = document.getElementById("income-day");
+  const del = document.getElementById("income-delete");
+  if (name) name.value = "Salário";
+  if (amount) amount.value = "";
+  if (day) day.value = "5";
+  if (del) del.hidden = true;
+  paintIncomePreview();
+  closeEntryForm(document.getElementById("income-form"));
+}
+
+function openIncomeForm(item) {
+  fillIncomeDays();
+  editingIncomeId = item?.id || null;
+  const name = document.getElementById("income-name");
+  const amount = document.getElementById("income-amount");
+  const day = document.getElementById("income-day");
+  const del = document.getElementById("income-delete");
+  if (name) name.value = item?.name || "Salário";
+  if (amount) amount.value = item ? Number(item.amount).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
+  if (day) day.value = String(item?.pay_day || 5);
+  if (del) del.hidden = !item;
+  paintIncomePreview();
+  openEntryForm(document.getElementById("income-form"), amount || name);
+}
+
+function bindIncomes() {
+  fillIncomeDays();
+  document.getElementById("salary-open")?.addEventListener("click", () => openIncomeForm(incomes.find((item) => item.active !== false) || null));
+  document.getElementById("salary-edit")?.addEventListener("click", () => openIncomeForm(incomes.find((item) => item.active !== false) || null));
+  document.getElementById("income-cancel")?.addEventListener("click", resetIncomeForm);
+  document.getElementById("income-amount")?.addEventListener("input", paintIncomePreview);
+  document.getElementById("income-day")?.addEventListener("change", paintIncomePreview);
+  document.getElementById("income-delete")?.addEventListener("click", async () => {
+    if (!editingIncomeId) return;
+    const ok = await askDialog({
+      title: "Remover salário?",
+      text: "Os lançamentos já feitos no painel ficam. Só para o automático daqui pra frente.",
+      okLabel: "Remover",
+      danger: true,
+    });
+    if (ok !== true) return;
+    try {
+      await api("DELETE", `/incomes/${editingIncomeId}`);
+      resetIncomeForm();
+      await loadIncomes();
+      toast("Salário removido");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+  document.getElementById("income-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = document.getElementById("income-name")?.value.trim() || "Salário";
+    const amount = parseAmount(document.getElementById("income-amount")?.value || "");
+    const payDay = Number(document.getElementById("income-day")?.value);
+    if (Number.isNaN(amount)) return toast("Valor inválido. Use por exemplo 4800,00", "error");
+    const submit = document.getElementById("income-submit");
+    if (submit) submit.disabled = true;
+    try {
+      const body = { name, amount, pay_day: payDay, next_date: nextPayDate(payDay), active: true };
+      const saved = editingIncomeId
+        ? await api("PUT", `/incomes/${editingIncomeId}`, body)
+        : await api("POST", "/incomes", body);
+      resetIncomeForm();
+      await loadIncomes();
+      await loadTransactions();
+      noticePostedIncomes(saved?.posted);
+      toast("Salário salvo. O lançamento entra sozinho no dia combinado.");
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+}
+
 function debounce(fn, ms) {
   let timer = 0;
   return (...args) => {
@@ -3312,6 +3588,7 @@ function sheetTitleFor(form) {
   if (id === "charge-form") return editingCharge ? "Editar extrato" : "Lançar no extrato";
   if (id === "sub-form") return editingSubId ? "Editar assinatura" : "Nova assinatura";
   if (id === "save-form") return editingSaveId ? "Editar" : "Adicionar";
+  if (id === "income-form") return editingIncomeId ? "Editar salário" : "Definir salário";
   return "Adicionar";
 }
 
@@ -3378,6 +3655,7 @@ function dismissSheet() {
   else if (openForm.id === "save-form") resetSaveForm();
   else if (openForm.id === "card-form") resetCardForm();
   else if (openForm.id === "charge-form") resetChargeForm();
+  else if (openForm.id === "income-form") resetIncomeForm();
   else closeEntryForm(openForm);
 }
 
@@ -6763,6 +7041,7 @@ window.addEventListener("pageshow", (event) => {
     }
   }
   if (monthFilter && !monthFilter.value) monthFilter.value = today().slice(0, 7);
+  fillIncomeDays();
   enhanceControls();
   buildChartPrefs();
   applyChartPrefs();
@@ -6776,6 +7055,7 @@ window.addEventListener("pageshow", (event) => {
   bindCards();
   bindTelegram();
   bindAdvisor();
+  bindIncomes();
   const start = viewFromHash();
   if (start !== "home") showView(start, false);
   if (previewMode) allTransactions = demoTransactions();
@@ -6790,6 +7070,7 @@ window.addEventListener("pageshow", (event) => {
       loadSubscriptions(),
       loadSavings(),
       loadCards(),
+      loadIncomes(),
     ]);
   } catch (err) {
     toast(err.message || "Não foi possível carregar o painel", "error");

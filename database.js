@@ -100,6 +100,20 @@ async function initDatabase() {
   await pool.query(`ALTER TABLE debts ADD COLUMN IF NOT EXISTS card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL`);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS income_schedules (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name VARCHAR(120) NOT NULL,
+      amount NUMERIC(12,2) NOT NULL,
+      pay_day INTEGER NOT NULL CHECK (pay_day BETWEEN 1 AND 31),
+      next_date DATE NOT NULL,
+      last_posted_on DATE,
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
