@@ -2881,9 +2881,9 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
   right: var(--edge-right);
   bottom: calc(12px + env(safe-area-inset-bottom) + var(--vv-shift, 0px));
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
-  padding: 4px 2px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 8px;
   border-radius: 18px;
   border: 1px solid rgba(var(--wash), .12);
   background: var(--panel-solid);
@@ -2906,7 +2906,7 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
   justify-content: center;
   gap: 3px;
   min-height: 56px;
-  padding: 6px 2px 5px;
+  padding: 6px 6px 5px;
   border: 0;
   border-radius: 14px;
   background: transparent;
@@ -2947,7 +2947,12 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
   text-align: center;
 }
 .nav-badge[hidden]{ display: none !important; }
-.nav-overflow{ position: relative; }
+.nav-overflow{
+  position: relative;
+  margin-left: 2px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(var(--wash), .12);
+}
 .nav-more-list{
   position: absolute;
   right: 0;
@@ -3389,7 +3394,12 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
     box-shadow: 8px 0 24px rgba(0, 0, 0, .16);
   }
   .topbar, .app-view{ grid-column: auto; grid-row: auto; }
-  .nav-overflow{ display: contents; }
+  .nav-overflow{
+    display: contents;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
   #nav-more-btn{ display: none !important; }
   .nav-more-list,
   .nav-more-list[hidden]{
@@ -3556,6 +3566,11 @@ html.watch .tabbar{
   gap: 0;
   padding: 2px;
   border-radius: 14px;
+}
+html.watch .nav-overflow{
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 html.watch .nav-btn{
   min-height: 40px;
