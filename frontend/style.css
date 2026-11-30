@@ -785,11 +785,11 @@ input[type="number"]{
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin: 0 0 12px;
-  padding: 12px 14px;
+  margin: 0 0 14px;
+  padding: 14px 16px;
   border-radius: 16px;
-  background: color-mix(in srgb, #34d399 10%, var(--panel));
-  border: 1px solid color-mix(in srgb, #34d399 28%, transparent);
+  background: color-mix(in srgb, #34d399 14%, var(--panel));
+  border: 1px solid color-mix(in srgb, #34d399 38%, transparent);
 }
 .salary-open{
   flex: 1;
