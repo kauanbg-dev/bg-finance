@@ -157,6 +157,18 @@ function helpAnswer() {
   ]);
 }
 
+function sumAmounts(rows) {
+  return rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+}
+
+function listBlock(title, rows, emptyLabel, mapLine) {
+  if (!rows.length) return [`${title}: ${emptyLabel}`];
+  return [
+    `${title} (${plainMoney(sumAmounts(rows))}):`,
+    ...rows.slice(0, 8).map(mapLine),
+  ];
+}
+
 async function buildContext(userId) {
   const now = spParts();
   const today = `${monthKey(now.year, now.month)}-${String(now.day).padStart(2, '0')}`;
@@ -209,7 +221,7 @@ async function buildContext(userId) {
        LEFT JOIN categories c ON c.id = t.category_id
        WHERE t.user_id = $1
        ORDER BY t.date DESC, t.position DESC, t.id DESC
-       LIMIT 12`,
+       LIMIT 8`,
       [userId]
     ),
     loadDueItems(userId),
@@ -217,81 +229,128 @@ async function buildContext(userId) {
 
   const income = Number(summary.rows[0].income);
   const expense = Number(summary.rows[0].expense);
+  const balance = income - expense;
+  const savingsRate = income > 0 ? Math.round((balance / income) * 100) : null;
   const thisDue = items.filter((item) => inMonth(item, now.year, now.month));
   const nextDue = items.filter((item) => inMonth(item, next.year, next.month));
   const late = items.filter((item) => isLate(item, today));
+  const todayBr = `${String(now.day).padStart(2, '0')}/${String(now.month).padStart(2, '0')}/${now.year}`;
 
-  return {
-    timezone: 'America/Sao_Paulo',
-    month: monthLabel(now.year, now.month),
-    today,
-    month_summary: {
-      income,
-      expense,
-      balance: income - expense,
-      savings_rate_pct: income > 0 ? Math.round(((income - expense) / income) * 100) : null,
-    },
-    top_expense_categories: cats.rows.map((row) => ({ name: row.name, total: Number(row.total) })),
-    subscriptions: subs.rows.map((row) => ({
-      name: row.name,
-      amount: Number(row.amount),
-      cycle: row.cycle,
-      next_due: String(row.due_date || '').slice(0, 10),
-    })),
-    open_debts: debts.rows.map((row) => ({
-      name: row.name,
-      amount: Number(row.amount),
-      due: String(row.due_date || '').slice(0, 10),
-      kind: row.kind,
-    })),
-    due_this_month: thisDue.map((item) => ({
-      name: item.name,
-      amount: item.amount,
-      due: item.due,
-      label: item.label,
-    })),
-    due_next_month: nextDue.map((item) => ({
-      name: item.name,
-      amount: item.amount,
-      due: item.due,
-      label: item.label,
-    })),
-    late_items: late.map((item) => ({
-      name: item.name,
-      amount: item.amount,
-      due: item.due,
-      label: item.label,
-    })),
-    recent_transactions: recent.rows.map((row) => ({
-      day: row.day,
-      description: row.description,
-      amount: Number(row.amount),
-      type: row.type,
-      category: row.category,
-    })),
-  };
+  const lines = [
+    `Hoje: ${todayBr} (America/Sao_Paulo)`,
+    `Mês atual: ${monthLabel(now.year, now.month)}`,
+    `Receitas do mês: ${plainMoney(income)}`,
+    `Despesas do mês: ${plainMoney(expense)}`,
+    `Saldo do mês: ${plainMoney(balance)}${savingsRate == null ? '' : ` (${savingsRate}% das receitas)`}`,
+    '',
+    ...listBlock(
+      'Atrasados',
+      late,
+      'nenhum',
+      (item) => `• ${item.name} — ${plainMoney(item.amount)} (venceu ${formatDay(item.due)}; ${item.label})`
+    ),
+    '',
+    ...listBlock(
+      'A pagar este mês',
+      thisDue,
+      'nada cadastrado',
+      (item) => `• ${item.name} — ${plainMoney(item.amount)} (vence ${formatDay(item.due)}; ${item.label})`
+    ),
+    '',
+    ...listBlock(
+      'A pagar no próximo mês',
+      nextDue,
+      'nada cadastrado',
+      (item) => `• ${item.name} — ${plainMoney(item.amount)} (vence ${formatDay(item.due)}; ${item.label})`
+    ),
+    '',
+    ...listBlock(
+      'Dívidas em aberto',
+      debts.rows.map((row) => ({
+        name: row.name,
+        amount: Number(row.amount),
+        due: row.due_date,
+        kind: row.kind,
+      })),
+      'nenhuma',
+      (row) => `• ${row.name} — ${plainMoney(row.amount)} (${formatDay(row.due)}; ${row.kind || 'dívida'})`
+    ),
+    '',
+    ...listBlock(
+      'Assinaturas ativas',
+      subs.rows.map((row) => ({
+        name: row.name,
+        amount: Number(row.amount),
+        cycle: row.cycle,
+        due: row.due_date,
+      })),
+      'nenhuma',
+      (row) => `• ${row.name} — ${plainMoney(row.amount)}/${row.cycle || 'mês'} (próximo ${formatDay(row.due)})`
+    ),
+    '',
+    cats.rows.length
+      ? [
+          'Maiores gastos do mês:',
+          ...cats.rows.map((row) => `• ${row.name}: ${plainMoney(row.total)}`),
+        ].join('\n')
+      : 'Maiores gastos do mês: ainda sem despesas lançadas',
+    '',
+    recent.rows.length
+      ? [
+          'Últimos lançamentos:',
+          ...recent.rows.map((row) => {
+            const sinal = row.type === 'income' ? '+' : '-';
+            return `• ${row.day} ${row.description} (${row.category}) ${sinal}${plainMoney(row.amount)}`;
+          }),
+        ].join('\n')
+      : 'Últimos lançamentos: nenhum',
+  ];
+
+  return lines.filter((line, index, arr) => !(line === '' && arr[index - 1] === '')).join('\n');
 }
 
 function formatAiAnswer(text) {
-  const lines = String(text || '')
+  let raw = String(text || '')
     .replace(/\r/g, '')
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '**$1**')
+    .replace(/__(.*?)__/g, '**$1**')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+
+  const lines = raw
     .split('\n')
-    .map((line) => line.replace(/\*\*(.*?)\*\*/g, '**$1**').trimEnd())
+    .map((line) => line.trimEnd())
     .filter((line, index, arr) => line.length > 0 || (index > 0 && arr[index - 1].length > 0));
   const cleaned = [];
   for (const line of lines) {
-    if (line === '' && cleaned[cleaned.length - 1] === '') continue;
-    cleaned.push(line.replace(/^[-*]\s+/, '• ').replace(/^#{1,3}\s+/, '').trim());
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (cleaned.length && cleaned[cleaned.length - 1] !== '') cleaned.push('');
+      continue;
+    }
+    // remove meta-comentários comuns que confundem
+    if (/^(contexto|dados|json|observa[cç][aã]o|nota do modelo)\s*:/i.test(trimmed)) continue;
+    if (/^\{[\s\S]*\}$/.test(trimmed)) continue;
+    cleaned.push(
+      trimmed
+        .replace(/^[-*•]\s+/, '• ')
+        .replace(/^\d+[.)]\s+/, (m) => m.replace(/^(\d+)[.)]\s+/, '$1) '))
+    );
   }
+  while (cleaned.length && cleaned[0] === '') cleaned.shift();
+  while (cleaned.length && cleaned[cleaned.length - 1] === '') cleaned.pop();
   if (!cleaned.length) return answer(['Não consegui montar a resposta agora.']);
-  return answer(cleaned.slice(0, 40));
+  return answer(cleaned.slice(0, 28));
 }
 
 async function callChatModel(cfg, messages) {
   const isGroqOss = cfg.name === 'groq' && /gpt-oss/i.test(cfg.model);
   const body = {
     model: cfg.model,
-    temperature: 0.4,
+    temperature: Number.isFinite(cfg.temperature) ? cfg.temperature : 0.25,
     messages,
   };
   // gpt-oss na Groq gasta tokens em raciocínio; max_tokens baixo devolve content vazio
@@ -331,37 +390,58 @@ async function callChatModel(cfg, messages) {
   }
 }
 
+function advisorSystemPrompt() {
+  return [
+    'Você é o Consultor do BG Finance, um assistente financeiro pessoal em português do Brasil.',
+    'Fale como numa conversa de WhatsApp: direto, amigável e fácil de entender.',
+    '',
+    'Regras de conteúdo:',
+    '1) Use SOMENTE os dados do resumo financeiro enviado. Não invente valores, datas ou contas.',
+    '2) Se faltar dado, diga em 1 frase o que falta e onde lançar no app (Receitas, Despesas, Dívidas, Assinaturas ou Cartões).',
+    '3) Responda só o que a pessoa perguntou. Não despeje o extrato inteiro.',
+    '4) Valores sempre em R$ no padrão brasileiro (ex.: R$ 1.250,00). Datas em DD/MM.',
+    '5) Não peça senha, código de cartão ou dados sensíveis.',
+    '6) Não cite bancos/apps concorrentes; foque no BG Finance.',
+    '',
+    'Estrutura obrigatória da resposta (máx. ~900 caracteres):',
+    '• 1ª linha: resposta direta à pergunta (conclusão ou número principal).',
+    '• Em seguida: no máximo 4 tópicos com "• " com o detalhe útil.',
+    '• Se couber, 1 linha final de ação prática começando com "Próximo passo:".',
+    '• Sem títulos longos, sem markdown pesado, sem JSON, sem tabelas, sem repetir a pergunta.',
+    '• Evite jargão (liquidity, cashflow). Prefira: sobra, falta, atraso, vencimento.',
+  ].join('\n');
+}
+
 async function askWithAi(userId, text) {
   const cfg = aiConfig();
   if (!cfg.key) throw new Error('IA nao configurada');
-  const context = await buildContext(userId);
-  const system = [
-    'Você é o Consultor do BG Finance, um assistente financeiro pessoal em português do Brasil.',
-    'Responda de forma clara, objetiva e útil, no tom de uma conversa de WhatsApp.',
-    'Use APENAS os dados do contexto JSON. Não invente saldos, dívidas ou lançamentos.',
-    'Se faltar dado, diga o que falta e como a pessoa pode lançar no app.',
-    'Pode dar dicas específicas de economia, priorização de dívidas, assinaturas e orçamento.',
-    'Não peça senha, código de cartão ou dados sensíveis.',
-    'Não fale de outros bancos/apps além do BG Finance, salvo como comparação genérica.',
-    'Formato: frases curtas; use tópicos com "• " quando listar; no máximo ~1800 caracteres.',
-    'Valores em R$ no padrão brasileiro.',
-  ].join(' ');
+  const briefing = await buildContext(userId);
+  const question = String(text || '').trim();
   const messages = [
-    { role: 'system', content: system },
+    { role: 'system', content: advisorSystemPrompt() },
     {
       role: 'user',
-      content: `Contexto financeiro da conta:\n${JSON.stringify(context)}\n\nPergunta do usuário:\n${String(text || '').trim()}`,
+      content: [
+        'Resumo financeiro da conta (fonte única da verdade):',
+        briefing,
+        '',
+        `Pergunta: ${question}`,
+        '',
+        'Responda de forma clara e curta, seguindo a estrutura obrigatória.',
+      ].join('\n'),
     },
   ];
 
+  // respostas mais estáveis e menos “enroladas”
+  const callCfg = { ...cfg, temperature: 0.2 };
+
   try {
-    const content = await callChatModel(cfg, messages);
+    const content = await callChatModel(callCfg, messages);
     return formatAiAnswer(content);
   } catch (err) {
-    // fallback automático no plano free da Groq
     if (cfg.name === 'groq' && cfg.model !== 'openai/gpt-oss-20b') {
       console.error('Consultor IA (modelo principal) falhou:', err.message);
-      const fallback = { ...cfg, model: 'openai/gpt-oss-20b' };
+      const fallback = { ...callCfg, model: 'openai/gpt-oss-20b' };
       const content = await callChatModel(fallback, messages);
       return formatAiAnswer(content);
     }
