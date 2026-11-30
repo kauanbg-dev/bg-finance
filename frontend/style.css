@@ -26,6 +26,8 @@
 
 html{
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   background: var(--bg1);
 }
 
@@ -470,6 +472,8 @@ a.auth-switch:hover{
 
 input, select{
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 48px;
   padding: 12px 12px;
   font-size: 16px;
@@ -874,8 +878,9 @@ input[type="number"]{
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin: 0 0 12px;
-  padding: 0;
+  min-height: 44px;
+  margin: 0 0 4px;
+  padding: 8px 0;
   border: 0;
   background: none;
   color: var(--link);
@@ -940,6 +945,19 @@ body.onboard-lock .advisor-fab{ display: none !important; }
   .onboard-pane .field{ margin-bottom: 8px; }
   .onboard-actions .btn{ min-height: 46px; }
   #onboard-salary-hint{ display: none; }
+}
+@media (max-height: 560px){
+  .onboard-card{
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .onboard-head > .muted{ display: none; }
+  .onboard-step{ margin-bottom: 4px; }
+  .onboard-card h2{ margin-bottom: 8px; font-size: 20px; }
+  .onboard-back{ min-height: 36px; margin: 0; padding-block: 4px; }
+  .onboard-pane .field{ margin-bottom: 6px; }
+  .onboard-actions{ padding-top: 8px; }
+  .onboard-actions .btn{ min-height: 44px; }
 }
 @media (min-width: 720px){
   .onboard{
@@ -1113,6 +1131,7 @@ body.onboard-lock .advisor-fab{ display: none !important; }
 
 .segmented{
   display:flex;
+  min-width: 0;
   background: rgba(var(--wash),.04);
   border: 1px solid rgba(var(--wash),.08);
   border-radius: 14px;
@@ -1120,6 +1139,7 @@ body.onboard-lock .advisor-fab{ display: none !important; }
 }
 .seg-btn{
   flex: 1;
+  min-width: 0;
   min-height: 44px;
   padding: 12px 12px;
   border: none;
@@ -1528,7 +1548,8 @@ li button{
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  padding: 0 0 6px;
+  min-height: 44px;
+  padding: 8px 0;
 }
 .link-btn:hover{ color: #bfdbfe; text-decoration: underline; }
 
@@ -1698,6 +1719,7 @@ li button{
   width: 100%;
   max-width: 100%;
   max-height: 92vh;
+  overflow-x: clip;
   overflow-y: auto;
   margin: 0;
   background: var(--menu);
@@ -1706,6 +1728,7 @@ li button{
   padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
   box-shadow: 0 30px 90px rgba(0,0,0,.55);
   animation: sheet-up .24s ease-out;
+  overscroll-behavior: contain;
 }
 .modal-card::before{
   content: "";
@@ -1717,11 +1740,16 @@ li button{
   background: rgba(var(--wash),.2);
 }
 .modal-header {
+  position: sticky;
+  top: -10px;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin: 0 -4px 12px;
+  padding: 10px 4px 8px;
+  background: var(--menu);
 }
 .icon-btn {
   border: 1px solid rgba(var(--wash),.12);
@@ -1741,7 +1769,11 @@ li button{
   margin-top: 6px;
 }
 .modal-actions .btn{ flex: 1; min-height: 48px; }
-body.modal-lock{ overflow: hidden; }
+html:has(body.modal-lock),
+body.modal-lock{
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .tx-form{
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1767,27 +1799,66 @@ body.modal-lock{ overflow: hidden; }
   font-size: 18px;
   letter-spacing: -.02em;
 }
-#sheet-body .entry-form{ margin: 0; }
+#sheet-body{ min-width: 0; }
+#sheet-body .entry-form{
+  min-width: 0;
+  margin: 0;
+}
+#sheet-body .entry-form > *,
+#sheet-body .field{
+  min-width: 0;
+}
+#sheet-body > .entry-form:not(.debt-form):not(.tx-form){
+  display: grid;
+  gap: 14px;
+}
+#sheet-body #charge-form{
+  grid-template-columns: minmax(0, 1fr);
+}
+#sheet-body #charge-form > *{
+  grid-column: 1;
+}
+#sheet-body > .entry-form:not(.debt-form) .debt-form-actions{
+  grid-area: auto;
+}
+#sheet-body .debt-form{
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 719px){
+  #sheet-body #debt-form{
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "name"
+      "amount"
+      "due"
+      "kind"
+      "card"
+      "status"
+      "notes"
+      "actions";
+  }
+}
 #sheet-body .debt-form-actions{
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 6px;
 }
 #sheet-body .debt-form-actions .btn{
-  flex: 1 1 calc(50% - 8px);
   min-width: 0;
-  width: auto;
+  width: 100%;
   min-height: 48px;
 }
-#sheet-body #income-form .debt-form-actions{
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-#sheet-body #income-form .debt-form-actions .btn.primary{
+#sheet-body .debt-form-actions .btn.primary{
   grid-column: 1 / -1;
+  order: -1;
+  white-space: nowrap;
 }
-#sheet-body #income-form .debt-form-actions:not(:has(#income-delete:not([hidden]))) .btn.secondary{
+#sheet-body .debt-form-actions:not(:has(.btn.danger:not([hidden]))) .btn.secondary{
   grid-column: 1 / -1;
 }
 
@@ -1880,6 +1951,16 @@ body.modal-lock{ overflow: hidden; }
     grid-template-areas: "desc" "amount" "date" "cat" "type" "submit";
   }
   .tx-form{ grid-template-columns: 1fr; }
+}
+
+@media (max-width: 340px){
+  :root{
+    --edge: max(12px, env(safe-area-inset-left));
+    --edge-right: max(12px, env(safe-area-inset-right));
+  }
+  .top-actions{ gap: 6px; }
+  .user-mini{ gap: 6px; padding-right: 6px; }
+  #logout-btn{ padding-inline: 10px; }
 }
 
 /* TABLET */
@@ -3340,8 +3421,8 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
 .charge-more-menu button:hover{ background: rgba(var(--wash), .08); }
 .color-picks{ display: flex; flex-wrap: wrap; gap: 10px; }
 .color-pick{
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--swatch);
@@ -3710,6 +3791,7 @@ html.watch-round .boot-screen{ padding: 18%; }
   outline-offset: 3px;
 }
 html[data-view="advisor"] .advisor-fab,
+html[data-view]:not([data-view="home"]) .advisor-fab,
 body.onboard-lock .advisor-fab,
 body.modal-lock .advisor-fab{
   display: none;
@@ -4266,16 +4348,7 @@ html[data-theme="light"] .advisor-form input{ box-shadow: 0 1px .5px rgba(11, 20
 
 /* The sheet stays narrow on desktop, so the wide-screen three-column grid would squeeze the fields. */
 @media (min-width: 361px){
-  #sheet-body .debt-form{ grid-template-columns: 1fr 1fr; }
-  #sheet-body #debt-form{
-    grid-template-areas:
-      "name name"
-      "amount due"
-      "kind status"
-      "card card"
-      "notes notes"
-      "actions actions";
-  }
+  #sheet-body .debt-form:not(#debt-form){ grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #sheet-body #sub-form{
     grid-template-areas:
       "name name"
@@ -4307,6 +4380,19 @@ html[data-theme="light"] .advisor-form input{ box-shadow: 0 1px .5px rgba(11, 20
       "kind kind"
       "name name"
       "amount due"
+      "notes notes"
+      "actions actions";
+  }
+}
+@media (min-width: 720px){
+  #sheet-body #debt-form{
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "name name"
+      "amount due"
+      "kind kind"
+      "card card"
+      "status status"
       "notes notes"
       "actions actions";
   }
