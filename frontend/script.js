@@ -532,75 +532,166 @@ function paydayOn(year, month, payDay) {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-function nextPayDate(payDay, from = today()) {
-  const [year, month] = String(from).slice(0, 10).split("-").map(Number);
-  const thisMonth = paydayOn(year, month, payDay);
-  if (thisMonth >= from) return thisMonth;
-  const next = shiftMonth(`${year}-${pad(month)}`, 1);
-  return paydayOn(Number(next.slice(0, 4)), Number(next.slice(5, 7)), payDay);
+function addDaysIso(iso, delta) {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + Number(delta));
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function advancePayDate(payDay, current) {
-  const next = shiftMonth(String(current).slice(0, 7), 1);
-  return paydayOn(Number(next.slice(0, 4)), Number(next.slice(5, 7)), payDay);
+function easterSunday(year) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+function isBusinessDay(iso) {
+  const date = new Date(`${iso}T12:00:00`);
+  const week = date.getDay();
+  if (week === 0 || week === 6) return false;
+  const year = date.getFullYear();
+  const holidays = new Set([
+    `${year}-01-01`,
+    `${year}-04-21`,
+    `${year}-05-01`,
+    `${year}-09-07`,
+    `${year}-10-12`,
+    `${year}-11-02`,
+    `${year}-11-15`,
+    `${year}-11-20`,
+    `${year}-12-25`,
+  ]);
+  const easter = easterSunday(year);
+  holidays.add(addDaysIso(easter, -48));
+  holidays.add(addDaysIso(easter, -47));
+  holidays.add(addDaysIso(easter, -2));
+  holidays.add(addDaysIso(easter, 60));
+  return !holidays.has(iso);
+}
+
+function nthBusinessDay(year, month, nth) {
+  const want = Math.min(Math.max(1, Number(nth) || 5), 10);
+  const last = new Date(year, month, 0).getDate();
+  let count = 0;
+  let fallback = paydayOn(year, month, last);
+  for (let day = 1; day <= last; day += 1) {
+    const iso = `${year}-${pad(month)}-${pad(day)}`;
+    if (!isBusinessDay(iso)) continue;
+    count += 1;
+    fallback = iso;
+    if (count === want) return iso;
+  }
+  return fallback;
+}
+
+function biweeklyDates(year, month, payDay) {
+  const last = new Date(year, month, 0).getDate();
+  const first = Math.min(Math.max(1, Number(payDay) || 5), Math.min(16, last));
+  const second = Math.min(first + 15, last);
+  const days = second === first ? [first] : [first, second];
+  return days.map((day) => `${year}-${pad(month)}-${pad(day)}`);
+}
+
+function occurrencesInMonth(kind, payDay, year, month) {
+  if (kind === "business") return [nthBusinessDay(year, month, payDay)];
+  if (kind === "biweekly") return biweeklyDates(year, month, payDay);
+  return [paydayOn(year, month, payDay)];
+}
+
+function nextPayDate(payDay, from = today(), kind = "monthly") {
+  const start = String(from).slice(0, 10);
+  let year = Number(start.slice(0, 4));
+  let month = Number(start.slice(5, 7));
+  for (let step = 0; step < 28; step += 1) {
+    const hit = occurrencesInMonth(kind, payDay, year, month).find((day) => day >= start);
+    if (hit) return hit;
+    const next = shiftMonth(`${year}-${pad(month)}`, 1);
+    year = Number(next.slice(0, 4));
+    month = Number(next.slice(5, 7));
+  }
+  return start;
+}
+
+function advancePayDate(payDay, current, kind = "monthly") {
+  return nextPayDate(payDay, addDaysIso(String(current).slice(0, 10), 1), kind);
+}
+
+function decorateIncome(row, now = today()) {
+  const next = String(row.next_date || "").slice(0, 10);
+  const due = Boolean(row.active !== false && next && next <= now);
+  const late = Boolean(row.missed) || (due && next < now);
+  return { ...row, pay_kind: row.pay_kind || "monthly", due, late };
 }
 
 function seedPreviewIncomes() {
   if (previewIncomes.length) return;
   const payDay = 5;
+  const kind = "business";
   const now = today();
-  const thisPay = nextPayDate(payDay, `${now.slice(0, 8)}01`);
-  const posted = thisPay <= now;
+  const thisPay = nextPayDate(payDay, `${now.slice(0, 8)}01`, kind);
   previewIncomes = [
-    {
+    decorateIncome({
       id: ++previewSeq,
       name: "Salário",
       amount: 4800,
       pay_day: payDay,
-      next_date: posted ? advancePayDate(payDay, thisPay) : thisPay,
-      last_posted_on: posted ? thisPay : `${shiftMonth(now.slice(0, 7), -1)}-${pad(Math.min(payDay, 28))}`,
+      pay_kind: kind,
+      next_date: thisPay,
+      last_posted_on: `${shiftMonth(now.slice(0, 7), -1)}-05`,
+      missed: thisPay < now,
       active: true,
-    },
+    }),
   ];
 }
 
-function postDuePreviewIncomes() {
+function confirmPreviewIncome(id, received) {
   seedPreviewIncomes();
   if (!allTransactions.length) allTransactions = demoTransactions();
+  const row = previewIncomes.find((item) => String(item.id) === String(id));
+  if (!row) return null;
   const now = today();
+  const due = String(row.next_date || "").slice(0, 10);
+  if (!due || due > now) throw new Error("Esse salário ainda não venceu");
+  if (!received) {
+    row.missed = true;
+    return { item: decorateIncome(row, now), posted: [] };
+  }
   const posted = [];
-  previewIncomes.forEach((row) => {
-    if (row.active === false) return;
-    let next = String(row.next_date || "").slice(0, 10);
-    let steps = 0;
-    while (next && next <= now && steps < 24) {
-      steps += 1;
-      const exists = allTransactions.some(
-        (item) =>
-          item.type === "income" &&
-          catKey(item.description) === catKey(row.name) &&
-          sameMoney(item.amount, row.amount) &&
-          txDate(item) === next
-      );
-      if (!exists) {
-        const createdId = ++previewSeq;
-        allTransactions.push({
-          id: createdId,
-          position: createdId,
-          description: row.name,
-          amount: Number(row.amount),
-          type: "income",
-          category_name: "Salário",
-          date: next,
-        });
-        posted.push({ name: row.name, amount: Number(row.amount), date: next });
-      }
-      row.last_posted_on = next;
-      next = advancePayDate(row.pay_day, next);
-    }
-    row.next_date = next;
-  });
-  return posted;
+  const exists = allTransactions.some(
+    (item) =>
+      item.type === "income" &&
+      catKey(item.description) === catKey(row.name) &&
+      sameMoney(item.amount, row.amount) &&
+      txDate(item) === due
+  );
+  if (!exists) {
+    const createdId = ++previewSeq;
+    allTransactions.push({
+      id: createdId,
+      position: createdId,
+      description: row.name,
+      amount: Number(row.amount),
+      type: "income",
+      category_name: "Salário",
+      date: due,
+    });
+    posted.push({ name: row.name, amount: Number(row.amount), date: due });
+  }
+  row.last_posted_on = due;
+  row.missed = false;
+  row.next_date = advancePayDate(row.pay_day, due, row.pay_kind || "monthly");
+  return { item: decorateIncome(row, now), posted };
 }
 
 function seedPreviewSavings() {
@@ -802,34 +893,45 @@ function previewAdvisorAsk(message) {
 function previewApi(method, url, body) {
   if (url === "/incomes" || url.startsWith("/incomes/")) {
     seedPreviewIncomes();
-    const posted = method === "GET" || method === "POST" || method === "PUT" ? postDuePreviewIncomes() : [];
-    const id = url.split("/")[2];
-    if (method === "GET") return { items: previewIncomes.map((item) => ({ ...item })), posted };
+    const parts = url.split("/").filter(Boolean);
+    const id = parts[1];
+    if (method === "POST" && parts[2] === "confirm") {
+      const result = confirmPreviewIncome(id, body?.received === true);
+      if (!result) return {};
+      return result;
+    }
+    if (method === "GET") return { items: previewIncomes.map((item) => decorateIncome(item)), due: previewIncomes.filter((item) => decorateIncome(item).due) };
     if (method === "POST") {
-      const created = {
+      const kind = body.pay_kind || "monthly";
+      const created = decorateIncome({
         id: ++previewSeq,
         name: body.name || "Salário",
         amount: Number(body.amount),
         pay_day: Number(body.pay_day),
-        next_date: body.next_date || nextPayDate(body.pay_day),
+        pay_kind: kind,
+        next_date: nextPayDate(body.pay_day, today(), kind),
         last_posted_on: null,
+        missed: false,
         active: body.active !== false,
-      };
+      });
       previewIncomes.unshift(created);
-      return { ...created, posted: postDuePreviewIncomes() };
+      return created;
     }
     const index = previewIncomes.findIndex((item) => String(item.id) === id);
     if (index < 0) return {};
     if (method === "PUT") {
-      previewIncomes[index] = {
+      const kind = body.pay_kind || previewIncomes[index].pay_kind || "monthly";
+      previewIncomes[index] = decorateIncome({
         ...previewIncomes[index],
         ...body,
         amount: Number(body.amount),
         pay_day: Number(body.pay_day),
-        next_date: body.next_date || nextPayDate(body.pay_day),
+        pay_kind: kind,
+        next_date: nextPayDate(body.pay_day, today(), kind),
+        missed: false,
         active: body.active !== false,
-      };
-      return { ...previewIncomes[index], posted: postDuePreviewIncomes() };
+      });
+      return previewIncomes[index];
     }
     if (method === "DELETE") previewIncomes.splice(index, 1);
     return { deleted: 1 };
@@ -1235,7 +1337,6 @@ function previewApi(method, url, body) {
     return { moved: true, placed: true };
   }
   if (method === "GET") {
-    postDuePreviewIncomes();
     return allTransactions.map((t) => ({ ...t }));
   }
   if (method === "POST") {
@@ -3039,24 +3140,61 @@ let incomePostedNotice = false;
 let onboardingStatus = null;
 const ONBOARD_PREVIEW_KEY = "bg-onboard";
 
-function fillDaySelect(select) {
-  if (!select || select.dataset.filled) return;
-  select.innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">Dia ${i + 1}</option>`).join("");
-  select.dataset.filled = "1";
+function fillDaySelect(select, kind = "monthly") {
+  if (!select) return;
+  const count = kind === "business" ? 10 : kind === "biweekly" ? 16 : 31;
+  const current = Math.min(Number(select.value || 5) || 5, count);
+  select.innerHTML = Array.from({ length: count }, (_, i) => {
+    const n = i + 1;
+    const label = kind === "business" ? `${n}º dia útil` : `Dia ${n}`;
+    return `<option value="${n}">${label}</option>`;
+  }).join("");
+  select.value = String(current);
+}
+
+function incomeKindLabel(kind, payDay) {
+  if (kind === "business") return `${payDay}º dia útil`;
+  if (kind === "biweekly") return `quinzenal (dia ${payDay} e dia ${Math.min(Number(payDay) + 15, 31)})`;
+  return `todo dia ${payDay}`;
+}
+
+function setPayKindButtons(root, kind) {
+  root?.querySelectorAll("[data-income-kind], [data-onboard-kind]").forEach((btn) => {
+    const value = btn.dataset.incomeKind || btn.dataset.onboardKind;
+    btn.classList.toggle("active", value === kind);
+  });
+}
+
+function syncPayDayField(kind, { select, label, hidden } = {}) {
+  if (hidden) hidden.value = kind;
+  fillDaySelect(select, kind);
+  if (label) {
+    label.textContent = kind === "business" ? "Qual dia útil" : kind === "biweekly" ? "Primeira queda no mês" : "Dia que cai";
+  }
 }
 
 function fillIncomeDays() {
-  fillDaySelect(document.getElementById("income-day"));
-  fillDaySelect(document.getElementById("onboard-salary-day"));
-  fillDaySelect(document.getElementById("onboard-bill-day"));
+  const kind = document.getElementById("income-kind")?.value || "monthly";
+  syncPayDayField(kind, {
+    select: document.getElementById("income-day"),
+    label: document.getElementById("income-day-label"),
+    hidden: document.getElementById("income-kind"),
+  });
+  const onboardKind = document.getElementById("onboard-salary-kind")?.value || "monthly";
+  syncPayDayField(onboardKind, {
+    select: document.getElementById("onboard-salary-day"),
+    label: document.getElementById("onboard-salary-day-label"),
+    hidden: document.getElementById("onboard-salary-kind"),
+  });
+  fillDaySelect(document.getElementById("onboard-bill-day"), "monthly");
 }
 
-function upcomingPayDates(payDay, count = 3) {
+function upcomingPayDates(payDay, kind = "monthly", count = 3) {
   const dates = [];
-  let next = nextPayDate(payDay);
+  let next = nextPayDate(payDay, today(), kind);
   while (dates.length < count) {
     dates.push(next);
-    next = advancePayDate(payDay, next);
+    next = advancePayDate(payDay, next, kind);
   }
   return dates;
 }
@@ -3066,41 +3204,48 @@ function paintIncomePreview() {
   if (!hint) return;
   const amount = parseAmount(document.getElementById("income-amount")?.value || "");
   const payDay = Number(document.getElementById("income-day")?.value || 5);
+  const kind = document.getElementById("income-kind")?.value || "monthly";
   if (Number.isNaN(amount) || amount <= 0) {
-    hint.textContent = "No dia combinado o app lança a receita sozinho.";
+    hint.textContent = "No dia combinado o app pergunta se caiu e só então lança.";
     return;
   }
-  const dates = upcomingPayDates(payDay).map((day) => formatDate(day)).join(", ");
-  hint.textContent = `${money(amount)} entra todo mês. Próximos: ${dates}. Se o dia já passou e ainda não tem lançamento, o app completa agora.`;
+  const dates = upcomingPayDates(payDay, kind).map((day) => formatDate(day)).join(", ");
+  const rhythm = kind === "biweekly" ? "entra duas vezes no mês" : kind === "business" ? `entra no ${payDay}º dia útil` : "entra todo mês";
+  hint.textContent = `${money(amount)} ${rhythm}. Próximos: ${dates}. Antes de lançar, o app pergunta se caiu.`;
 }
 
 function renderSalaryCard() {
+  const card = document.getElementById("salary-card");
   const amountEl = document.getElementById("salary-amount");
   const nextEl = document.getElementById("salary-next");
   const edit = document.getElementById("salary-edit");
   const kicker = document.getElementById("salary-kicker");
   const active = incomes.filter((item) => item.active !== false);
+  card?.classList.remove("is-late", "is-due");
   if (!active.length) {
     if (kicker) kicker.textContent = "Salário";
     if (amountEl) amountEl.textContent = "Definir quanto entra por mês";
-    if (nextEl) nextEl.textContent = "Lança sozinho no dia que você recebe";
+    if (nextEl) nextEl.textContent = "Lança depois que você confirmar que caiu";
     if (edit) edit.textContent = "Definir";
     return;
   }
   const total = active.reduce((sum, item) => sum + Number(item.amount), 0);
   const next = [...active].sort((a, b) => String(a.next_date).localeCompare(String(b.next_date)))[0];
-  if (kicker) kicker.textContent = active.length > 1 ? `${active.length} rendas mensais` : active[0].name;
+  const when = String(next.next_date || "").slice(0, 10);
+  if (kicker) kicker.textContent = next.late ? "Atrasado" : next.due ? "Confirmar se caiu" : next.name;
   if (amountEl) amountEl.textContent = money(total);
   if (nextEl) {
-    const when = String(next.next_date || "").slice(0, 10);
-    nextEl.textContent = when ? `Próximo lançamento em ${formatDate(when)}` : "Lança sozinho no dia combinado";
+    if (next.late) nextEl.textContent = when ? `Devia ter caído em ${formatDate(when)} · ${incomeKindLabel(next.pay_kind, next.pay_day)}` : "Salário atrasado";
+    else if (next.due) nextEl.textContent = "Estava previsto para hoje. Confirme se caiu na conta.";
+    else nextEl.textContent = when ? `Próximo em ${formatDate(when)} · ${incomeKindLabel(next.pay_kind, next.pay_day)}` : "Confirma na hora de cair";
   }
-  if (edit) edit.textContent = "Editar";
+  if (edit) edit.textContent = next.due ? "Caiu?" : "Editar";
+  card?.classList.toggle("is-late", Boolean(next.late));
+  card?.classList.toggle("is-due", Boolean(next.due) && !next.late);
 }
 
 function noticePostedIncomes(posted) {
-  if (!Array.isArray(posted) || !posted.length || incomePostedNotice) return;
-  incomePostedNotice = true;
+  if (!Array.isArray(posted) || !posted.length) return;
   const total = posted.reduce((sum, item) => sum + Number(item.amount), 0);
   toast(
     posted.length === 1
@@ -3109,54 +3254,131 @@ function noticePostedIncomes(posted) {
   );
 }
 
-async function loadIncomes() {
+let salaryAskBusy = false;
+
+async function confirmSalary(item, received) {
+  const saved = await api("POST", `/incomes/${item.id}/confirm`, { received: received === true });
+  noticePostedIncomes(saved?.posted);
+  await loadIncomes({ ask: false });
+  if (received) await loadTransactions();
+}
+
+async function askDueSalaries() {
+  if (salaryAskBusy) return;
+  const root = document.getElementById("onboard");
+  if (root && !root.hidden) return;
+  const due = incomes.filter((item) => item.active !== false && item.due);
+  if (!due.length) return;
+  salaryAskBusy = true;
+  for (const item of due) {
+    const askedKey = `bg-salary-ask:${item.id}:${item.next_date}`;
+    try {
+      if (sessionStorage.getItem(askedKey) === "1" && item.missed) continue;
+    } catch {
+      /* segue */
+    }
+    const ok = await askDialog({
+      title: item.late ? "Salário atrasado" : "O salário caiu?",
+      text: item.late
+        ? `${item.name} de ${money(item.amount)} deveria ter caído em ${formatDate(item.next_date)}. Caiu na conta?`
+        : `${item.name} de ${money(item.amount)} estava previsto para hoje. Caiu na conta?`,
+      okLabel: "Sim, caiu",
+      cancelLabel: "Ainda não",
+    });
+    if (ok === null) break;
+    try {
+      sessionStorage.setItem(askedKey, "1");
+    } catch {
+      /* mock local */
+    }
+    try {
+      await confirmSalary(item, ok === true);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+  salaryAskBusy = false;
+}
+
+async function loadIncomes({ ask = true } = {}) {
   try {
     const data = await api("GET", "/incomes");
     const items = Array.isArray(data) ? data : data?.items;
-    incomes = Array.isArray(items) ? items : [];
-    noticePostedIncomes(data?.posted);
+    incomes = Array.isArray(items) ? items.map((item) => decorateIncome(item)) : [];
   } catch {
     incomes = [];
   }
   renderSalaryCard();
+  if (ask) setTimeout(() => askDueSalaries(), 450);
 }
 
 function resetIncomeForm() {
   editingIncomeId = null;
   const name = document.getElementById("income-name");
   const amount = document.getElementById("income-amount");
-  const day = document.getElementById("income-day");
   const del = document.getElementById("income-delete");
   if (name) name.value = "Salário";
   if (amount) amount.value = "";
-  if (day) day.value = "5";
   if (del) del.hidden = true;
+  setPayKindButtons(document.getElementById("income-form"), "monthly");
+  syncPayDayField("monthly", {
+    select: document.getElementById("income-day"),
+    label: document.getElementById("income-day-label"),
+    hidden: document.getElementById("income-kind"),
+  });
   paintIncomePreview();
   closeEntryForm(document.getElementById("income-form"));
 }
 
 function openIncomeForm(item) {
-  fillIncomeDays();
+  const kind = item?.pay_kind || "monthly";
   editingIncomeId = item?.id || null;
   const name = document.getElementById("income-name");
   const amount = document.getElementById("income-amount");
-  const day = document.getElementById("income-day");
   const del = document.getElementById("income-delete");
   if (name) name.value = item?.name || "Salário";
   if (amount) amount.value = item ? Number(item.amount).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
-  if (day) day.value = String(item?.pay_day || 5);
   if (del) del.hidden = !item;
+  setPayKindButtons(document.getElementById("income-form"), kind);
+  syncPayDayField(kind, {
+    select: document.getElementById("income-day"),
+    label: document.getElementById("income-day-label"),
+    hidden: document.getElementById("income-kind"),
+  });
+  const day = document.getElementById("income-day");
+  if (day) day.value = String(item?.pay_day || 5);
   paintIncomePreview();
   openEntryForm(document.getElementById("income-form"), amount || name);
 }
 
 function bindIncomes() {
   fillIncomeDays();
-  document.getElementById("salary-open")?.addEventListener("click", () => openIncomeForm(incomes.find((item) => item.active !== false) || null));
-  document.getElementById("salary-edit")?.addEventListener("click", () => openIncomeForm(incomes.find((item) => item.active !== false) || null));
+  document.getElementById("salary-open")?.addEventListener("click", () => {
+    openIncomeForm(incomes.find((item) => item.active !== false) || null);
+  });
+  document.getElementById("salary-edit")?.addEventListener("click", () => {
+    const current = incomes.find((item) => item.active !== false) || null;
+    if (current?.due) {
+      askDueSalaries();
+      return;
+    }
+    openIncomeForm(current);
+  });
   document.getElementById("income-cancel")?.addEventListener("click", resetIncomeForm);
   document.getElementById("income-amount")?.addEventListener("input", paintIncomePreview);
   document.getElementById("income-day")?.addEventListener("change", paintIncomePreview);
+  document.querySelectorAll("[data-income-kind]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kind = btn.dataset.incomeKind;
+      setPayKindButtons(document.getElementById("income-form"), kind);
+      syncPayDayField(kind, {
+        select: document.getElementById("income-day"),
+        label: document.getElementById("income-day-label"),
+        hidden: document.getElementById("income-kind"),
+      });
+      paintIncomePreview();
+    });
+  });
   document.getElementById("income-delete")?.addEventListener("click", async () => {
     if (!editingIncomeId) return;
     const ok = await askDialog({
@@ -3169,7 +3391,7 @@ function bindIncomes() {
     try {
       await api("DELETE", `/incomes/${editingIncomeId}`);
       resetIncomeForm();
-      await loadIncomes();
+      await loadIncomes({ ask: false });
       toast("Salário removido");
     } catch (err) {
       toast(err.message, "error");
@@ -3180,19 +3402,18 @@ function bindIncomes() {
     const name = document.getElementById("income-name")?.value.trim() || "Salário";
     const amount = parseAmount(document.getElementById("income-amount")?.value || "");
     const payDay = Number(document.getElementById("income-day")?.value);
+    const kind = document.getElementById("income-kind")?.value || "monthly";
     if (Number.isNaN(amount)) return toast("Valor inválido. Use por exemplo 4800,00", "error");
     const submit = document.getElementById("income-submit");
     if (submit) submit.disabled = true;
     try {
-      const body = { name, amount, pay_day: payDay, next_date: nextPayDate(payDay), active: true };
-      const saved = editingIncomeId
+      const body = { name, amount, pay_day: payDay, pay_kind: kind, active: true };
+      editingIncomeId
         ? await api("PUT", `/incomes/${editingIncomeId}`, body)
         : await api("POST", "/incomes", body);
       resetIncomeForm();
       await loadIncomes();
-      await loadTransactions();
-      noticePostedIncomes(saved?.posted);
-      toast("Salário salvo. O lançamento entra sozinho no dia combinado.");
+      toast("Salário salvo. No dia combinado o app pergunta se caiu antes de lançar.");
     } catch (err) {
       toast(err.message, "error");
     } finally {
@@ -3216,9 +3437,9 @@ function showOnboardPane(name) {
   };
   const texts = {
     ask: "Dá pra salvar o salário e um gasto fixo agora. Se clicar em não, o painel continua do jeito que está.",
-    salary: "Fica salvo na sua conta. No dia combinado o app lança a receita sozinho.",
+    salary: "Fica salvo. No dia combinado o app pergunta se caiu e só então lança.",
     bill: "Aluguel, escola, plano de saúde. Se não tiver, pula.",
-    done: "O salário continua editável no Painel. Toque no card verde quando quiser mudar o valor ou o dia.",
+    done: "O salário continua editável no Painel. Toque no card verde para mudar valor, dia útil ou quinzena.",
   };
   document.getElementById("onboard-step").textContent = steps[name] || "";
   document.getElementById("onboard-title").textContent = titles[name] || "";
@@ -3248,6 +3469,7 @@ function closeOnboard() {
   root.hidden = true;
   root.classList.add("hidden");
   document.body.classList.remove("onboard-lock");
+  setTimeout(() => askDueSalaries(), 300);
 }
 
 async function saveOnboarding(status) {
@@ -3303,14 +3525,12 @@ async function saveOnboardSalary() {
     document.getElementById("onboard-salary-amount")?.focus();
     return false;
   }
-  const body = { name, amount, pay_day: payDay, next_date: nextPayDate(payDay), active: true };
+  const kind = document.getElementById("onboard-salary-kind")?.value || "monthly";
+  const body = { name, amount, pay_day: payDay, pay_kind: kind, active: true };
   const current = incomes.find((item) => item.active !== false);
-  const saved = current
-    ? await api("PUT", `/incomes/${current.id}`, body)
-    : await api("POST", "/incomes", body);
-  await loadIncomes();
-  await loadTransactions();
-  noticePostedIncomes(saved?.posted);
+  if (current) await api("PUT", `/incomes/${current.id}`, body);
+  else await api("POST", "/incomes", body);
+  await loadIncomes({ ask: false });
   return true;
 }
 
@@ -3340,6 +3560,17 @@ async function saveOnboardBill() {
 }
 
 function bindOnboard() {
+  document.querySelectorAll("[data-onboard-kind]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kind = btn.dataset.onboardKind;
+      setPayKindButtons(document.getElementById("onboard-salary"), kind);
+      syncPayDayField(kind, {
+        select: document.getElementById("onboard-salary-day"),
+        label: document.getElementById("onboard-salary-day-label"),
+        hidden: document.getElementById("onboard-salary-kind"),
+      });
+    });
+  });
   document.getElementById("onboard-yes")?.addEventListener("click", () => showOnboardPane("salary"));
   document.getElementById("onboard-no")?.addEventListener("click", async () => {
     await saveOnboarding("skipped");
