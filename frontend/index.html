@@ -33,10 +33,10 @@
   <link rel="icon" type="image/png" href="/icon-192.png?v=fe55e205" sizes="192x192" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=6fc2ddd0" />
   <title>BG Finance</title>
-  <link rel="preload" href="style.css?v=75d0d02c" as="style">
-  <link rel="preload" href="script.js?v=b4fe681c" as="script">
+  <link rel="preload" href="style.css?v=f3fad771" as="style">
+  <link rel="preload" href="script.js?v=b07a77ae" as="script">
   <link rel="preload" href="logo.png?v=e8f2ae09" as="image">
-  <link rel="stylesheet" href="style.css?v=75d0d02c" />
+  <link rel="stylesheet" href="style.css?v=f3fad771" />
 </head>
 <body>
   <div class="boot-screen" id="boot-screen" aria-live="polite" aria-busy="true">
@@ -906,6 +906,9 @@
       <div class="advisor-shell">
         <div class="advisor-panel">
           <header class="advisor-top">
+            <button type="button" class="advisor-icon-btn advisor-back" id="advisor-back" aria-label="Voltar">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
             <div class="advisor-peer">
               <span class="advisor-peer-photo" aria-hidden="true">
                 <img src="advisor-avatar.png" alt="" width="40" height="40">
@@ -915,11 +918,17 @@
                 <span id="advisor-peer-status">online</span>
               </div>
             </div>
-            <button type="button" class="advisor-clear" id="advisor-clear" aria-label="Apagar conversa" title="Apagar conversa">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M8 7l1 12h6l1-12"/></svg>
+            <button type="button" class="advisor-icon-btn advisor-clear" id="advisor-clear" aria-label="Apagar conversa" title="Apagar conversa">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M8 7l1 12h6l1-12"/></svg>
             </button>
           </header>
-          <div id="advisor-log" class="advisor-log" aria-live="polite"></div>
+          <div class="advisor-stage">
+            <div id="advisor-log" class="advisor-log" role="log" aria-live="polite" aria-label="Conversa com o consultor" tabindex="0"></div>
+            <button type="button" class="advisor-jump" id="advisor-jump" aria-label="Ir para a última mensagem" hidden>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              <span class="advisor-jump-dot" aria-hidden="true"></span>
+            </button>
+          </div>
           <div class="advisor-composer">
             <div class="advisor-chips" role="group" aria-label="Atalhos">
               <button type="button" class="advisor-chip" data-ask="Quanto eu pago no próximo mês?">Próximo mês</button>
@@ -928,12 +937,11 @@
               <button type="button" class="advisor-chip" data-ask="Quais assinaturas eu tenho?">Assinaturas</button>
               <button type="button" class="advisor-chip" data-ask="Quero economizar, me dá dicas">Economizar</button>
             </div>
-            <form id="advisor-form" class="advisor-form">
+            <form id="advisor-form" class="advisor-form" novalidate>
               <label class="sr-only" for="advisor-input">Mensagem</label>
-              <input type="text" id="advisor-input" maxlength="400" placeholder="Mensagem" autocomplete="off" required>
-              <button class="btn primary advisor-send" type="submit" id="advisor-send" aria-label="Enviar">
-                <span class="advisor-send-label">Enviar</span>
-                <svg class="advisor-send-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h12M13 6l6 6-6 6"/></svg>
+              <input type="text" id="advisor-input" maxlength="400" placeholder="Mensagem" autocomplete="off" autocapitalize="sentences" enterkeyhint="send">
+              <button class="advisor-send" type="submit" id="advisor-send" aria-label="Enviar" disabled>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.1 6.5L15 12 3.3 13.9z"/></svg>
               </button>
             </form>
           </div>
@@ -1181,7 +1189,7 @@
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="password-policy.js?v=6887709a" defer></script>
-  <script src="script.js?v=b4fe681c" defer></script>
+  <script src="script.js?v=b07a77ae" defer></script>
   <script src="theme.js"></script>
   <script src="pwa.js?v=dc7e2f75"></script>
 </body>
