@@ -910,6 +910,33 @@ body.onboard-lock{ overflow: hidden; }
   .onboard{ place-items: center; }
   .onboard-card{ border-radius: 24px; }
 }
+html.kb-open .onboard{
+  inset: auto;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100dvh);
+  padding: 8px;
+  place-items: stretch center;
+}
+html.kb-open .onboard-card{
+  max-height: none;
+  height: 100%;
+}
+html.kb-open .onboard-actions{ position: static; }
+html.kb-open .modal{
+  inset: auto;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100dvh);
+}
+html.kb-open .tx-sheet{
+  max-height: 100%;
+  height: 100%;
+  border-radius: 16px 16px 0 0;
+  padding-bottom: 12px;
+}
 .due-strip{
   display: flex;
   align-items: center;

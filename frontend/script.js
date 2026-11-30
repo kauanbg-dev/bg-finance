@@ -32,6 +32,33 @@ fitWatch();
 window.addEventListener("resize", fitWatch);
 window.visualViewport?.addEventListener("resize", fitWatch);
 
+let kbFrame = 0;
+function fitKeyboard() {
+  if (kbFrame) return;
+  kbFrame = requestAnimationFrame(() => {
+    kbFrame = 0;
+    const vv = window.visualViewport;
+    const root = document.documentElement;
+    if (!vv) return;
+    const covered = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    const open = covered > 120;
+    root.classList.toggle("kb-open", open);
+    root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
+    root.style.setProperty("--vv-height", `${Math.round(vv.height)}px`);
+    if (!open) return;
+    const el = document.activeElement;
+    const scroller = el?.closest?.(".onboard-card, .modal-card");
+    if (scroller && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "center", inline: "nearest" });
+    }
+  });
+}
+fitKeyboard();
+window.addEventListener("resize", fitKeyboard, { passive: true });
+window.addEventListener("focusin", fitKeyboard);
+window.visualViewport?.addEventListener("resize", fitKeyboard, { passive: true });
+window.visualViewport?.addEventListener("scroll", fitKeyboard, { passive: true });
+
 const CATEGORY_KEY = "bg-finance-categories";
 const INCOME_CATS = ["Salário", "Freelance", "Investimentos", "Benefícios", "Reembolso", "Outros"];
 const EXPENSE_CATS = [
