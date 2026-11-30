@@ -852,6 +852,22 @@ input[type="number"]{
   border: 1px solid rgba(var(--wash), .1);
   box-shadow: 0 24px 80px rgba(0,0,0,.45);
 }
+.onboard-back{
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.onboard-back[hidden]{ display: none; }
+.onboard-back::before{ content: "‹ "; font-size: 18px; line-height: 1; }
 .onboard-step{
   margin: 0 0 8px;
   font-size: 11px;

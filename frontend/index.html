@@ -33,10 +33,10 @@
   <link rel="icon" type="image/png" href="/icon-192.png?v=fe55e205" sizes="192x192" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=6fc2ddd0" />
   <title>BG Finance</title>
-  <link rel="preload" href="style.css?v=ab81db81" as="style">
-  <link rel="preload" href="script.js?v=beea528e" as="script">
+  <link rel="preload" href="style.css?v=ab81db82" as="style">
+  <link rel="preload" href="script.js?v=beea528f" as="script">
   <link rel="preload" href="logo.png?v=e8f2ae09" as="image">
-  <link rel="stylesheet" href="style.css?v=ab81db81" />
+  <link rel="stylesheet" href="style.css?v=ab81db82" />
 </head>
 <body>
   <div class="boot-screen" id="boot-screen" aria-live="polite" aria-busy="true">
@@ -1228,6 +1228,7 @@
 
   <div id="onboard" class="onboard hidden" hidden>
     <div class="onboard-card" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
+      <button type="button" class="onboard-back" id="onboard-back" data-onboard-back="" hidden>Voltar</button>
       <p class="onboard-step" id="onboard-step">1 de 3</p>
       <h2 id="onboard-title">Quer um primeiro contato?</h2>
       <p class="muted" id="onboard-text">Dá pra montar o salário e um gasto fixo agora. Se preferir, pula e o painel fica como está.</p>
@@ -1291,6 +1292,7 @@
       <div class="onboard-pane hidden" data-onboard-pane="done">
         <div class="onboard-actions">
           <button type="button" class="btn primary" id="onboard-finish">Ir ao painel</button>
+          <button type="button" class="btn secondary" data-onboard-back="salary">Voltar e editar salário</button>
         </div>
       </div>
     </div>
@@ -1299,7 +1301,7 @@
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="password-policy.js?v=6887709a" defer></script>
-  <script src="script.js?v=beea528e" defer></script>
+  <script src="script.js?v=beea528f" defer></script>
   <script src="theme.js"></script>
   <script src="pwa.js?v=dc7e2f75"></script>
 </body>
