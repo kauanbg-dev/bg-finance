@@ -112,6 +112,8 @@ async function initDatabase() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+  await pool.query(`ALTER TABLE income_schedules ADD COLUMN IF NOT EXISTS pay_kind VARCHAR(20) NOT NULL DEFAULT 'monthly'`);
+  await pool.query(`ALTER TABLE income_schedules ADD COLUMN IF NOT EXISTS missed BOOLEAN NOT NULL DEFAULT FALSE`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
