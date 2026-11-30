@@ -2570,11 +2570,26 @@ html[data-theme="light"] .card.debt-nextm p{ color: #1d4ed8; }
     "actions actions";
 }
 #income-form{
+  grid-template-columns: 1fr 1fr;
   grid-template-areas:
     "name name"
     "amount due"
+    "kind kind"
     "notes notes"
     "actions actions";
+}
+#income-form .segmented,
+#onboard-salary .segmented{
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#income-form .seg-btn,
+#onboard-salary .seg-btn{
+  min-height: 40px;
+  padding: 8px 4px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .loans-head{ margin-top: 28px; }
 .loan-summary{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2937,6 +2952,10 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
   #sub-form{
     grid-template-areas: "name" "amount" "due" "kind" "status" "pay" "notes" "actions";
   }
+  #income-form{
+    grid-template-columns: 1fr;
+    grid-template-areas: "name" "amount" "due" "kind" "notes" "actions";
+  }
 }
 @media (min-width: 720px){
   #save-form{
@@ -2983,6 +3002,14 @@ html[data-theme="light"] .tag.card{ color: #1d4ed8; }
     grid-template-areas:
       "kind kind kind"
       "name amount due"
+      "notes notes notes"
+      "actions actions actions";
+  }
+  #income-form{
+    grid-template-columns: 1.5fr .8fr .8fr;
+    grid-template-areas:
+      "name amount due"
+      "kind kind kind"
       "notes notes notes"
       "actions actions actions";
   }
@@ -4100,6 +4127,7 @@ html[data-theme="light"] .advisor-form input{ box-shadow: 0 1px .5px rgba(11, 20
     grid-template-areas:
       "name name"
       "amount due"
+      "kind kind"
       "notes notes"
       "actions actions";
   }
