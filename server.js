@@ -1261,7 +1261,6 @@ app.post('/categories', auth, async (req, res) => {
 });
 
 app.get('/transactions', auth, async (req, res) => {
-  await incomes.postDue(req.user.id);
   const month = String(req.query.month || '').trim();
 
   const params = [req.user.id];
@@ -1648,10 +1647,14 @@ const CHART_KEYS = ['flow', 'category', 'mix', 'daily'];
 const DEBT_KINDS = ['credit_card', 'loan', 'other'];
 
 function chartSettings(raw) {
-  const src = raw && typeof raw.charts === 'object' && raw.charts ? raw.charts : {};
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const chartsSrc = src.charts && typeof src.charts === 'object' ? src.charts : {};
   const charts = {};
-  for (const key of CHART_KEYS) charts[key] = src[key] !== false;
-  return { charts };
+  for (const key of CHART_KEYS) charts[key] = chartsSrc[key] !== false;
+  const status = src.onboarding && (src.onboarding.status === 'done' || src.onboarding.status === 'skipped')
+    ? src.onboarding.status
+    : null;
+  return { charts, onboarding: { status } };
 }
 
 app.get('/settings', auth, async (req, res) => {
@@ -1661,22 +1664,32 @@ app.get('/settings', auth, async (req, res) => {
 });
 
 app.put('/settings', auth, async (req, res) => {
-  const incoming = req.body && req.body.charts;
-  if (!incoming || typeof incoming !== 'object') {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const incomingCharts = body.charts && typeof body.charts === 'object' ? body.charts : null;
+  const incomingOnboard = body.onboarding && typeof body.onboarding === 'object' ? body.onboarding : null;
+  if (!incomingCharts && !incomingOnboard) {
     return res.status(400).json({ error: 'Dados invalidos' });
   }
 
   const current = await db.query('SELECT settings FROM users WHERE id = $1', [req.user.id]);
   if (!current.rows[0]) return res.status(404).json({ error: 'Usuario nao encontrado' });
 
-  const next = chartSettings(current.rows[0].settings).charts;
-  for (const key of CHART_KEYS) {
-    if (typeof incoming[key] === 'boolean') next[key] = incoming[key];
+  const next = chartSettings(current.rows[0].settings);
+  if (incomingCharts) {
+    for (const key of CHART_KEYS) {
+      if (typeof incomingCharts[key] === 'boolean') next.charts[key] = incomingCharts[key];
+    }
   }
+  if (incomingOnboard && (incomingOnboard.status === 'done' || incomingOnboard.status === 'skipped')) {
+    next.onboarding = { status: incomingOnboard.status };
+  }
+
+  const payload = { charts: next.charts };
+  if (next.onboarding.status) payload.onboarding = { status: next.onboarding.status };
 
   const saved = await db.query(
     `UPDATE users SET settings = $1::jsonb WHERE id = $2 RETURNING settings`,
-    [JSON.stringify({ charts: next }), req.user.id]
+    [JSON.stringify(payload), req.user.id]
   );
   return res.json(chartSettings(saved.rows[0].settings));
 });
@@ -2235,33 +2248,45 @@ app.get('/incomes', auth, async (req, res) => {
 
 app.post('/incomes', auth, async (req, res) => {
   const payload = incomes.parseSchedule(req.body || {});
-  if (!payload) return res.status(400).json({ error: 'Informe o valor e o dia do pagamento' });
+  if (!payload) return res.status(400).json({ error: 'Informe o valor e o jeito que o salario cai' });
   const result = await db.query(
-    `INSERT INTO income_schedules (user_id, name, amount, pay_day, next_date, active)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, name, amount::float8 AS amount, pay_day, next_date::text AS next_date,
-               last_posted_on::text AS last_posted_on, active`,
-    [req.user.id, payload.name, payload.amount, payload.payDay, payload.nextDate, payload.active]
+    `INSERT INTO income_schedules (user_id, name, amount, pay_day, pay_kind, next_date, active, missed)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE)
+     RETURNING id, name, amount::float8 AS amount, pay_day, pay_kind, next_date::text AS next_date,
+               last_posted_on::text AS last_posted_on, missed, active`,
+    [req.user.id, payload.name, payload.amount, payload.payDay, payload.kind, payload.nextDate, payload.active]
   );
-  const posted = await incomes.postDue(req.user.id);
-  return res.status(201).json({ ...result.rows[0], posted });
+  return res.status(201).json(incomes.decorate(result.rows[0]));
 });
 
 app.put('/incomes/:id', auth, async (req, res) => {
   const id = Number(req.params.id);
   const payload = incomes.parseSchedule(req.body || {});
-  if (!id || !payload) return res.status(400).json({ error: 'Informe o valor e o dia do pagamento' });
+  if (!id || !payload) return res.status(400).json({ error: 'Informe o valor e o jeito que o salario cai' });
   const result = await db.query(
     `UPDATE income_schedules
-     SET name = $1, amount = $2, pay_day = $3, next_date = $4, active = $5
-     WHERE id = $6 AND user_id = $7
-     RETURNING id, name, amount::float8 AS amount, pay_day, next_date::text AS next_date,
-               last_posted_on::text AS last_posted_on, active`,
-    [payload.name, payload.amount, payload.payDay, payload.nextDate, payload.active, id, req.user.id]
+     SET name = $1, amount = $2, pay_day = $3, pay_kind = $4, next_date = $5, active = $6, missed = FALSE
+     WHERE id = $7 AND user_id = $8
+     RETURNING id, name, amount::float8 AS amount, pay_day, pay_kind, next_date::text AS next_date,
+               last_posted_on::text AS last_posted_on, missed, active`,
+    [payload.name, payload.amount, payload.payDay, payload.kind, payload.nextDate, payload.active, id, req.user.id]
   );
   if (!result.rows[0]) return res.status(404).json({ error: 'Salario nao encontrado' });
-  const posted = await incomes.postDue(req.user.id);
-  return res.json({ ...result.rows[0], posted });
+  return res.json(incomes.decorate(result.rows[0]));
+});
+
+app.post('/incomes/:id/confirm', auth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Dados invalidos' });
+  try {
+    const result = await incomes.confirm(req.user.id, id, req.body?.received === true);
+    if (!result) return res.status(404).json({ error: 'Salario nao encontrado' });
+    if (result.error) return res.status(result.status || 400).json({ error: result.error });
+    return res.json(result);
+  } catch (err) {
+    console.error('Erro ao confirmar salario:', err);
+    return res.status(500).json({ error: 'Nao foi possivel confirmar o salario' });
+  }
 });
 
 app.delete('/incomes/:id', auth, async (req, res) => {
