@@ -2,9 +2,9 @@
 
 Controle financeiro pessoal: saldo, cartões, dívidas, assinaturas, investimentos e gráficos no mesmo lugar.
 
-**Ao vivo:** [bg-finance.onrender.com](https://bg-finance.onrender.com/)
+**Ao vivo:** [bgfinancee.vercel.app](https://bgfinancee.vercel.app/)
 
-O servidor também sobe na Vercel (o banco continua no Neon). As chaves de e-mail, Telegram, Google e Groq vão nas variáveis do projeto na Vercel, não no Neon. `APP_URL` precisa ser o endereço https da Vercel, e o Google precisa do mesmo endereço em `/auth/google/callback`. `CRON_SECRET` libera a limpeza diária. No Neon, use a connection string **Pooled**.
+O servidor sobe na Vercel e o banco continua no Neon. As chaves de e-mail, Telegram, Google e Groq vão nas variáveis do projeto na Vercel, não no Neon. `APP_URL` precisa ser `https://bgfinancee.vercel.app`, e o Google precisa desse mesmo endereço em `/auth/google/callback`. `CRON_SECRET` libera a limpeza diária. No Neon, use a connection string **Pooled**.
 
 ## Funcionalidades
 
@@ -34,10 +34,10 @@ Os dados ficam no PostgreSQL hospedado no [Neon](https://neon.tech). O app não 
 
 1. No painel do Neon, abra o projeto e confira **Backups** / **Point-in-time restore** (disponível nos planos com histórico).
 2. Para um snapshot manual, use o console SQL ou a CLI do Neon e exporte quando precisar (`pg_dump` com a `DATABASE_URL` de leitura).
-3. Em caso de falha, restaure pelo painel (PITR ou branch a partir de um ponto no tempo) e aponte de novo a `DATABASE_URL` no Render, se a connection string mudar.
-4. Guarde a `DATABASE_URL` e o `JWT_SECRET` só no Render / `.env` local — nunca no git.
+3. Em caso de falha, restaure pelo painel (PITR ou branch a partir de um ponto no tempo) e aponte de novo a `DATABASE_URL` na Vercel, se a connection string mudar.
+4. Guarde a `DATABASE_URL` e o `JWT_SECRET` só na Vercel / `.env` local — nunca no git.
 
-Em produção o servidor força HTTPS (quando há `RENDER_EXTERNAL_URL` ou `NODE_ENV=production`) e envia HSTS.
+Em produção o servidor força HTTPS (na Vercel ou com `NODE_ENV=production`) e envia HSTS.
 
 ## Como rodar
 
@@ -48,7 +48,7 @@ npm install
 npm start
 ```
 
-No Render, configure as mesmas variáveis no painel do serviço. O arquivo `.env` não entra no git.
+Na Vercel, configure as mesmas variáveis em **Settings** e depois **Environment Variables**. O arquivo `.env` não entra no git. O endereço público é `https://bgfinancee.vercel.app`.
 
 O `npm install` liga um hook de commit que atualiza sozinho o `?v=` dos arquivos do `frontend/` (um hash do conteúdo) e o nome do cache do service worker. Para rodar na mão: `npm run assets`. Para testar a conexão com o banco: `npm run test-db`.
 
@@ -60,16 +60,16 @@ Quando alguém entra de um aparelho que a conta nunca usou, o dono recebe um avi
 
 ## Login com Google
 
-No [Google Cloud Console](https://console.cloud.google.com/apis/credentials), crie um "ID do cliente OAuth" do tipo "Aplicativo da Web" e cadastre `https://bg-finance.onrender.com/auth/google/callback` como URI de redirecionamento autorizado. Coloque o ID e a chave em `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no Render. Sem os dois, o botão "Entrar com Google" não aparece.
+No [Google Cloud Console](https://console.cloud.google.com/apis/credentials), crie um "ID do cliente OAuth" do tipo "Aplicativo da Web" e cadastre `https://bgfinancee.vercel.app/auth/google/callback` como URI de redirecionamento autorizado. Coloque o ID e a chave em `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` na Vercel. Sem os dois, o botão "Entrar com Google" não aparece.
 
 Se já existir uma conta com o mesmo e-mail, o Google é ligado a ela. Se não existir, a conta é criada já confirmada e sem senha conhecida; para usar e-mail e senha também, a pessoa usa "Esqueceu a senha?".
 
 ## Telegram
 
-Crie um bot no [@BotFather](https://t.me/BotFather) e coloque o token em `TELEGRAM_BOT_TOKEN`. O `APP_URL` precisa ser o endereço https do app (no Render, `https://bg-finance.onrender.com`). Na subida, o servidor registra o webhook sozinho.
+Crie um bot no [@BotFather](https://t.me/BotFather) e coloque o token em `TELEGRAM_BOT_TOKEN`. O `APP_URL` precisa ser `https://bgfinancee.vercel.app`. Na subida, o servidor registra o webhook sozinho.
 
 No app, em Ajustes, a pessoa gera um código e envia `/vincular CODIGO` para o bot. Depois disso valem `/saldo`, `/dividas`, `/proximo`, `/vence`, `/faturas`, `/dicas`, `/gasto 49,90 mercado` e `/receita 1500 salario`. Também dá para perguntar em português (ex.: “quanto eu pago no próximo mês?” ou “consigo guardar 500 este mês?”). O mesmo consultor existe no app, em Mais → Consultor.
 
-Para respostas mais específicas com IA **grátis**, crie uma chave em [console.groq.com](https://console.groq.com) (sem cartão) e coloque `GROQ_API_KEY` no Render. O padrão é o modelo `openai/gpt-oss-120b`. Alternativas: `OPENAI_API_KEY` ou `AI_GATEWAY_API_KEY`. Sem chave, o consultor segue só com regras e dicas básicas.
+Para respostas mais específicas com IA **grátis**, crie uma chave em [console.groq.com](https://console.groq.com) (sem cartão) e coloque `GROQ_API_KEY` na Vercel. O padrão é o modelo `openai/gpt-oss-120b`. Alternativas: `OPENAI_API_KEY` ou `AI_GATEWAY_API_KEY`. Sem chave, o consultor segue só com regras e dicas básicas.
 
-Para receber um aviso privado a cada login, mande `/id` para o bot e coloque o número em `ADMIN_TELEGRAM_CHAT_ID` no Render. Só esse chat recebe nome, e-mail e horário. O mesmo chat é avisado quando uma conta leva 5 senhas erradas em 15 minutos. Sem a variável, o login segue normal e ninguém é avisado.
+Para receber um aviso privado a cada login, mande `/id` para o bot e coloque o número em `ADMIN_TELEGRAM_CHAT_ID` na Vercel. Só esse chat recebe nome, e-mail e horário. O mesmo chat é avisado quando uma conta leva 5 senhas erradas em 15 minutos. Sem a variável, o login segue normal e ninguém é avisado.

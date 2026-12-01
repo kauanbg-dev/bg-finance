@@ -45,9 +45,9 @@ app.use(helmet({
   },
 }));
 
-// no Render o TLS termina no proxy; se alguém chegar em http, manda pra https
+// na Vercel o TLS termina no proxy; se alguém chegar em http, manda pra https
 function forceHttps(req, res, next) {
-  const live = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER_EXTERNAL_URL);
+  const live = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   if (!live) return next();
   if (req.secure || req.get('x-forwarded-proto') === 'https') return next();
   const host = req.get('host');
@@ -60,7 +60,6 @@ const APP_URL = (
   process.env.APP_URL
   || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`)
   || (process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`)
-  || process.env.RENDER_EXTERNAL_URL
   || `http://localhost:${process.env.PORT || 3000}`
 ).replace(/\/$/, '');
 const corsOrigins = new Set([APP_URL, 'http://localhost:3000', 'http://127.0.0.1:3000']);
@@ -118,7 +117,7 @@ const FAKE_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT
 const SESSION_COOKIE = 'bg_session';
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_JWT = '7d';
-// rate limit em memória mesmo. só funciona porque o Render roda um processo só
+// rate limit em memória. na Vercel cada instância conta separado
 const attempts = new Map();
 const failedLogins = new Map();
 const FAILED_LOGIN_ALERT = 5;
@@ -179,7 +178,7 @@ function cookieValue(req, name) {
 function sessionCookie() {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER_EXTERNAL_URL),
+    secure: process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL),
     sameSite: 'lax',
     maxAge: SESSION_MS,
     path: '/',
@@ -717,7 +716,7 @@ async function forgotPassword(req, res) {
     }
     if (!delivered) {
       return res.status(500).json({
-        error: 'Nao foi possivel enviar o link. No Render, defina BREVO_API_KEY e MAIL_FROM, ou vincule o Telegram em Ajustes.',
+        error: 'Nao foi possivel enviar o link. Na Vercel, defina BREVO_API_KEY e MAIL_FROM, ou vincule o Telegram em Ajustes.',
       });
     }
     audit('password_reset_requested', { userId: user.id, ip: clientIp(req), email: emailHint(email) });

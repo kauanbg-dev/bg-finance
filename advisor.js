@@ -892,8 +892,8 @@ async function ask(userId, text) {
           console.error('Consultor IA falhou:', err.message);
           if (intent === 'tips') return tips(userId);
           const hint = /api key|invalid|401|unauthorized/i.test(String(err.message || ''))
-            ? 'A chave GROQ_API_KEY parece inválida no Render. Gere outra em console.groq.com e faça redeploy.'
-            : 'Tente de novo em instantes. Se continuar, confira GROQ_API_KEY e o deploy no Render.';
+            ? 'A chave GROQ_API_KEY parece inválida na Vercel. Gere outra em console.groq.com e faça um novo deploy.'
+            : 'Tente de novo em instantes. Se continuar, confira GROQ_API_KEY e o deploy na Vercel.';
           return answer([
             'Não consegui consultar a IA agora.',
             hint,
@@ -904,7 +904,7 @@ async function ask(userId, text) {
       if (intent === 'tips') return tips(userId);
       return answer([
         'A IA ainda não está ligada neste servidor.',
-        'No Render, adicione GROQ_API_KEY (console.groq.com) e faça Manual Deploy.',
+        'Na Vercel, adicione GROQ_API_KEY (console.groq.com) e faça um novo deploy.',
         'Enquanto isso, posso responder saldo, vencimentos, faturas e dicas básicas.',
       ]);
     default:
