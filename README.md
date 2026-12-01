@@ -2,7 +2,7 @@
 
 Controle financeiro pessoal: saldo, cartões, dívidas, assinaturas, investimentos e gráficos no mesmo lugar.
 
-**Ao vivo:** [bg-finance.onrender.com](https://bg-finance.onrender.com/)
+**Ao vivo:** [bgfinancee.vercel.app](https://bgfinancee.vercel.app/)
 
 O servidor também sobe na Vercel (o banco continua no Neon). As chaves de e-mail, Telegram, Google e Groq vão nas variáveis do projeto na Vercel, não no Neon. `APP_URL` precisa ser o endereço https da Vercel, e o Google precisa do mesmo endereço em `/auth/google/callback`. `CRON_SECRET` libera a limpeza diária. No Neon, use a connection string **Pooled**.
 
