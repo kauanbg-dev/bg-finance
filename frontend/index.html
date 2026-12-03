@@ -33,10 +33,10 @@
   <link rel="icon" type="image/png" href="/icon-192.png?v=5bbeccd3" sizes="192x192" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=9254383a" />
   <title>BG Finance</title>
-  <link rel="preload" href="style.css?v=7a27f28f" as="style">
+  <link rel="preload" href="style.css?v=d8fea489" as="style">
   <link rel="preload" href="app-boot.js?v=e1466b23" as="script">
   <link rel="preload" href="logo.svg?v=4da6e984" as="image">
-  <link rel="stylesheet" href="style.css?v=7a27f28f" />
+  <link rel="stylesheet" href="style.css?v=d8fea489" />
 </head>
 <body>
   <div class="boot-screen" id="boot-screen" aria-live="polite" aria-busy="true">
@@ -941,7 +941,7 @@
     <section id="view-advisor" class="app-view" hidden>
       <header class="view-head">
         <h2>Consultor</h2>
-        <p class="muted">Conversa no estilo WhatsApp: pergunte o que quiser sobre suas contas.</p>
+        <p class="muted">Respostas claras com os seus números — sem enrolação.</p>
       </header>
       <div class="advisor-shell">
         <div class="advisor-panel">
@@ -955,6 +955,7 @@
               </span>
               <div class="advisor-peer-meta">
                 <strong>BG Consultor</strong>
+                <span class="advisor-peer-role">Consultor financeiro</span>
                 <span id="advisor-peer-status">online</span>
               </div>
             </div>
@@ -970,16 +971,17 @@
             </button>
           </div>
           <div class="advisor-composer">
-            <div class="advisor-chips" role="group" aria-label="Atalhos">
-              <button type="button" class="advisor-chip" data-ask="Quanto eu pago no próximo mês?">Próximo mês</button>
+            <div class="advisor-chips" role="group" aria-label="Perguntas frequentes">
+              <button type="button" class="advisor-chip" data-ask="Qual é o meu saldo agora?">Meu saldo</button>
               <button type="button" class="advisor-chip" data-ask="O que vence este mês?">O que vence</button>
-              <button type="button" class="advisor-chip" data-ask="Quando a fatura vence?">Faturas</button>
+              <button type="button" class="advisor-chip" data-ask="Quanto eu pago no próximo mês?">Próximo mês</button>
+              <button type="button" class="advisor-chip" data-ask="Consigo guardar R$ 500 este mês?">Guardar R$ 500</button>
+              <button type="button" class="advisor-chip" data-ask="Onde eu mais gasto?">Onde gasto mais</button>
               <button type="button" class="advisor-chip" data-ask="Quais assinaturas eu tenho?">Assinaturas</button>
-              <button type="button" class="advisor-chip" data-ask="Quero economizar, me dá dicas">Economizar</button>
             </div>
             <form id="advisor-form" class="advisor-form" novalidate>
               <label class="sr-only" for="advisor-input">Mensagem</label>
-              <input type="text" id="advisor-input" maxlength="400" placeholder="Mensagem" autocomplete="off" autocapitalize="sentences" enterkeyhint="send">
+              <input type="text" id="advisor-input" maxlength="400" placeholder="Ex.: consigo guardar R$ 500?" autocomplete="off" autocapitalize="sentences" enterkeyhint="send">
               <button class="advisor-send" type="submit" id="advisor-send" aria-label="Enviar" disabled>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.1 6.5L15 12 3.3 13.9z"/></svg>
               </button>
@@ -1320,7 +1322,7 @@
   <script src="app-table.js?v=51a93920" defer></script>
   <script src="app-charts.js?v=ed0d8d87" defer></script>
   <script src="app-load.js?v=369ef79c" defer></script>
-  <script src="app-finance.js?v=6352cd6d" defer></script>
+  <script src="app-finance.js?v=4fb22782" defer></script>
   <script src="app-advisor.js?v=267e64db" defer></script>
   <script src="app-controls.js?v=07ee6209" defer></script>
   <script src="theme.js"></script>
