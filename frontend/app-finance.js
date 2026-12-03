@@ -1638,7 +1638,12 @@ let advisorFitFrame = 0;
 const ADVISOR_CHAT_KEY = "bg-advisor-chat";
 const ADVISOR_BOT_PHOTO = "advisor-avatar.png";
 const ADVISOR_WELCOME =
-  "Olá! Pergunte o que quiser — até coisas específicas, tipo “consigo guardar 500 este mês?” ou “vale cancelar o iCloud?”. Eu uso seus números do BG Finance.";
+  "**Olá — eu sou seu consultor financeiro no BG Finance**\n" +
+  "Respostas claras, com os seus números:\n" +
+  "• quanto você tem e o que vence\n" +
+  "• se dá para guardar um valor\n" +
+  "• onde cortar primeiro\n" +
+  "Próximo passo: toque num atalho abaixo ou escreva a sua pergunta.";
 
 function advisorChatKey() {
   return `${ADVISOR_CHAT_KEY}:${userId || "anon"}`;
@@ -1741,6 +1746,22 @@ function fillAdvisorBubble(bubble, text, who) {
       list = null;
       return;
     }
+    const total = line.match(/^TOTAL:\s*([^|]+?)(?:\s*\|\s*(.+))?$/i);
+    if (total) {
+      list = null;
+      const box = document.createElement("div");
+      box.className = "advisor-total";
+      const label = document.createElement("span");
+      label.className = "advisor-total-label";
+      label.textContent = (total[2] || "Resposta").trim();
+      const value = document.createElement("span");
+      value.className = "advisor-total-value";
+      value.textContent = total[1].trim();
+      box.append(label, value);
+      body.appendChild(box);
+      first = false;
+      return;
+    }
     if (isBullet(line)) {
       if (!list) {
         list = document.createElement("ul");
@@ -1774,8 +1795,11 @@ function fillAdvisorBubble(bubble, text, who) {
       block.className = "advisor-title";
       block.textContent = title[1];
     } else {
-      // a primeira linha é a resposta direta; destaca quando vem seguida de detalhes
-      block.className = first && hasList ? "advisor-lead" : "advisor-text";
+      const hasHero = Boolean(body.querySelector(".advisor-title, .advisor-total"));
+      const hasKicker = Boolean(body.querySelector(".advisor-kicker"));
+      if (first && hasList) block.className = "advisor-lead";
+      else if (hasHero && !hasKicker) block.className = "advisor-kicker";
+      else block.className = "advisor-text";
       appendAdvisorInline(block, line);
     }
     body.appendChild(block);

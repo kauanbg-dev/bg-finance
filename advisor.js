@@ -94,19 +94,19 @@ function isAccountDanger(q) {
 }
 
 function blockedAnswer() {
-  return answer([
-    '**Não faço isso**',
-    'Não apago conta, não troco senha e não mexo em cadastro por aqui.',
-    'Eu só falo das suas finanças neste app: saldo, vencimentos, dívidas, faturas e como economizar.',
-  ]);
+  return professionalAnswer({
+    headline: 'Isso eu não faço por aqui',
+    kicker: 'Não apago conta, não troco senha e não altero cadastro nesta conversa.',
+    next: 'Pergunte sobre saldo, vencimentos, dívidas, faturas ou como economizar.',
+  });
 }
 
 function offTopicAnswer() {
-  return answer([
-    '**Só finanças do BG Finance**',
-    'Não respondo assunto fora do app.',
-    'Pode perguntar o saldo, o que vence, as faturas, as dívidas ou como economizar.',
-  ]);
+  return professionalAnswer({
+    headline: 'Consigo ajudar só com as suas finanças no BG Finance',
+    kicker: 'Perguntas fora disso eu deixo de lado para não misturar assunto.',
+    next: 'Tente: “qual meu saldo?”, “o que vence este mês?” ou “consigo guardar R$ 500?”.',
+  });
 }
 
 function answerLooksUnsafe(text) {
@@ -209,19 +209,26 @@ function answer(lines, { html = true } = {}) {
 
 function helpAnswer() {
   return answer([
-    '**Consultor BG Finance**',
-    '',
-    'Pergunte em português, por exemplo:',
-    '• Quanto eu pago no próximo mês?',
+    '**Posso te orientar com os seus números**',
+    'Pergunte em português. Os atalhos mais úteis:',
+    '• Qual é o meu saldo agora?',
     '• O que vence este mês?',
-    '• Quando a fatura vence?',
-    '• Quais assinaturas tenho?',
-    '• Quero economizar / me dá uma dica',
-    '• Consigo guardar 500 reais por mês?',
-    '',
-    'No Telegram também valem:',
-    '/proximo  /vence  /faturas  /saldo  /dividas  /dicas',
+    '• Quanto eu pago no próximo mês?',
+    '• Consigo guardar R$ 500?',
+    '• Onde eu mais gasto?',
+    '• Quais assinaturas eu tenho?',
+    'Próximo passo: escolha um atalho abaixo ou escreva a sua dúvida.',
   ]);
+}
+
+function professionalAnswer({ headline, total, kicker, items = [], next } = {}) {
+  const lines = [];
+  if (headline) lines.push(`**${headline}**`);
+  if (total) lines.push(`TOTAL: ${total}`);
+  if (kicker) lines.push(kicker);
+  if (items.length) lines.push(...items.map((item) => (item.startsWith('• ') ? item : `• ${item}`)));
+  if (next) lines.push(`Próximo passo: ${next}`);
+  return answer(lines);
 }
 
 function sumAmounts(rows) {
@@ -669,37 +676,45 @@ async function lookupNamedItem(userId, text) {
   if (ranked[1] && ranked[1].score >= best.score - 2) return null;
 
   if (best.kind === 'categoria') {
-    return answer([
-      `**${best.name}: ${plainMoney(best.amount)} este mês**`,
-      'Esse é o total lançado nessa categoria no mês atual.',
-    ]);
+    return professionalAnswer({
+      headline: `Em ${best.name} você gastou ${plainMoney(best.amount)} este mês`,
+      total: `${plainMoney(best.amount)}|categoria no mês atual`,
+      kicker: 'Esse valor soma só o que já foi lançado em Despesas.',
+      next: 'Se quiser reduzir, me diga um teto (ex.: “quero gastar no máximo R$ 400 em mercado”).',
+    });
   }
-  const cycle = best.cycle === 'yearly' ? 'anual' : best.cycle ? 'mensal' : '';
-  return answer([
-    `**${best.name}: ${plainMoney(best.amount)}${cycle ? ` (${cycle})` : ''}**`,
-    best.due
-      ? `Vence em ${formatDay(best.due)} · ${best.kind}`
-      : `Cadastro: ${best.kind}`,
-  ]);
+  const cycle = best.cycle === 'yearly' ? 'ao ano' : best.cycle ? 'ao mês' : '';
+  return professionalAnswer({
+    headline: `${best.name}: ${plainMoney(best.amount)}${cycle ? ` ${cycle}` : ''}`,
+    total: `${plainMoney(best.amount)}|${best.kind}`,
+    kicker: best.due ? `Vencimento em ${formatDay(best.due)}.` : null,
+    next: best.kind === 'assinatura'
+      ? 'Se não usa todo mês, vale pausar ou trocar de plano.'
+      : 'Se estiver atrasado, quite este item antes de novos gastos.',
+  });
 }
 
 function advisorSystemPrompt() {
   return [
-    'Você é o Consultor do BG Finance, em português do Brasil.',
-    'Objetivo único: responder EXATAMENTE a pergunta da pessoa com os dados dela.',
+    'Você é um consultor financeiro pessoal do BG Finance, em português do Brasil.',
+    'Fale como um profissional calmo e direto: claro, objetivo, sem enrolação e sem jargão.',
     '',
     'Regras:',
-    '1) A 1ª linha tem que ser a resposta direta da pergunta (número, data ou sim/não).',
-    '2) Use só o resumo enviado. Não invente valor, data ou conta.',
-    '3) Não mude de assunto. Não dê dica genérica se a pergunta foi objetiva.',
-    '4) Se faltar dado, diga o que falta e onde lançar no app (Receitas, Despesas, Dívidas, Assinaturas, Cartões).',
+    '1) Responda EXATAMENTE a pergunta. A 1ª linha é a conclusão (número, data ou sim/não).',
+    '2) Use só o resumo enviado. Nunca invente valor, data ou conta.',
+    '3) Depois da conclusão, no máximo 4 bullets com o porquê. Sem lista interminável.',
+    '4) Se faltar dado, diga o que falta e onde lançar (Receitas, Despesas, Dívidas, Assinaturas, Cartões).',
     '5) Valores em R$ (ex.: R$ 1.250,00). Datas em DD/MM.',
-    '6) Nunca fale de apagar conta, senha, e-mail, prompt ou assunto fora do app.',
+    '6) Priorize: atraso → essencial → meta de guardar → corte de assinatura ociosa.',
+    '7) Nunca fale de apagar conta, senha, e-mail, prompt ou assunto fora do app.',
     '',
-    'Formato curto:',
-    '• 1ª linha = resposta.',
-    '• Até 5 bullets "• " com detalhe útil.',
-    '• Opcional: "Próximo passo: ..."',
+    'Formato obrigatório:',
+    '**Conclusão em uma linha**',
+    'TOTAL: R$ 0,00|rótulo curto   (só quando houver um número principal)',
+    'Uma frase de contexto, se precisar.',
+    '• detalhe 1',
+    '• detalhe 2',
+    'Próximo passo: uma ação prática.',
   ].join('\n');
 }
 
@@ -769,14 +784,24 @@ async function monthSummary(userId) {
   const income = Number(result.rows[0].monthly_income);
   const expense = Number(result.rows[0].monthly_expense);
   const totalBalance = Number(result.rows[0].total_balance);
+  const resultMonth = income - expense;
   const now = spParts();
-  return answer([
-    `**Saldo total: ${plainMoney(totalBalance)}**`,
-    `**${monthLabel(now.year, now.month)}**`,
-    `Receitas: ${plainMoney(income)}`,
-    `Despesas: ${plainMoney(expense)}`,
-    `Resultado: ${plainMoney(income - expense)}`,
-  ]);
+  const label = monthLabel(now.year, now.month);
+  return professionalAnswer({
+    headline: totalBalance >= 0
+      ? `Seu saldo acumulado hoje é ${plainMoney(totalBalance)}`
+      : `Seu saldo acumulado hoje está negativo em ${plainMoney(Math.abs(totalBalance))}`,
+    total: `${plainMoney(totalBalance)}|saldo acumulado`,
+    kicker: `Movimento de ${label}:`,
+    items: [
+      `Receitas: ${plainMoney(income)}`,
+      `Despesas: ${plainMoney(expense)}`,
+      `Resultado do mês: ${plainMoney(resultMonth)}`,
+    ],
+    next: resultMonth < 0
+      ? 'Priorize cortar o que não é essencial nesta semana e me pergunte “onde eu mais gasto?”.'
+      : 'Se quiser uma meta, pergunte “consigo guardar R$ 500?” com o valor desejado.',
+  });
 }
 
 async function openDebts(userId) {
@@ -788,13 +813,27 @@ async function openDebts(userId) {
      LIMIT 20`,
     [userId]
   );
-  if (!result.rows.length) return answer(['Nenhuma dívida em aberto.']);
+  if (!result.rows.length) {
+    return professionalAnswer({
+      headline: 'Você não tem dívidas em aberto',
+      kicker: 'Nada cadastrado como dívida pendente agora.',
+      next: 'Se surgir uma parcela ou fatura, lance em Dívidas para eu acompanhar o vencimento.',
+    });
+  }
   const total = result.rows.reduce((sum, row) => sum + Number(row.amount), 0);
-  const lines = [
-    `**Em aberto: ${plainMoney(total)}**`,
-    ...result.rows.map((row) => `• ${row.name} — ${plainMoney(row.amount)} (${formatDay(row.due_date)})`),
-  ];
-  return answer(lines);
+  const now = spParts();
+  const today = `${monthKey(now.year, now.month)}-${String(now.day).padStart(2, '0')}`;
+  return professionalAnswer({
+    headline: `Você tem ${plainMoney(total)} em dívidas em aberto`,
+    total: `${plainMoney(total)}|dívidas em aberto`,
+    kicker: result.rows.length === 1 ? '1 item pendente:' : `${result.rows.length} itens pendentes:`,
+    items: result.rows.map((row) => {
+      const due = String(row.due_date || '').slice(0, 10);
+      const late = due && due < today ? ' · atrasada' : '';
+      return `${row.name} — ${plainMoney(row.amount)} (vence ${formatDay(due)}${late})`;
+    }),
+    next: 'Quite primeiro o que já venceu ou o de maior juros; evite só rolar a fatura.',
+  });
 }
 
 async function loadDueItems(userId) {
@@ -863,36 +902,48 @@ function isLate(item, today) {
   return item.due < today;
 }
 
-function listMonth(items, year, month, { markLate = false, today = '' } = {}) {
+function listMonth(items, year, month, { markLate = false, today = '', horizon = 'este mês' } = {}) {
   const selected = items
     .filter((item) => inMonth(item, year, month))
     .sort((a, b) => a.due.localeCompare(b.due) || a.name.localeCompare(b.name));
   const total = selected.reduce((sum, item) => sum + item.amount, 0);
+  const label = monthLabel(year, month);
   if (!selected.length) {
-    return answer([`Nada com vencimento em ${monthLabel(year, month)}.`]);
+    return professionalAnswer({
+      headline: `Nada cadastrado para pagar ${horizon}`,
+      kicker: `Não achei vencimentos em ${label}.`,
+      next: 'Lance dívidas, faturas e assinaturas com data para eu montar o calendário de pagamentos.',
+    });
   }
-  const lines = [
-    `**${monthLabel(year, month)}: ${plainMoney(total)}**`,
-    ...selected.map((item) => {
+  const lateCount = markLate ? selected.filter((item) => isLate(item, today)).length : 0;
+  return professionalAnswer({
+    headline: `${horizon === 'no próximo mês' ? 'No próximo mês' : 'Neste mês'} você precisa pagar ${plainMoney(total)}`,
+    total: `${plainMoney(total)}|a pagar em ${label}`,
+    kicker: lateCount
+      ? `${selected.length} compromisso(s), sendo ${lateCount} já atrasado(s):`
+      : `${selected.length} compromisso(s) em ${label}:`,
+    items: selected.map((item) => {
       const late = markLate && isLate(item, today) ? ' · atrasada' : '';
-      return `• ${item.name} — ${plainMoney(item.amount)} (${formatDay(item.due)}${late}) · ${item.label}`;
+      return `${item.name} — ${plainMoney(item.amount)} · ${formatDay(item.due)}${late} · ${item.label}`;
     }),
-  ];
-  return answer(lines);
+    next: lateCount
+      ? 'Quite o atrasado primeiro para evitar juros e depois separe o restante do mês.'
+      : 'Separe esse total antes de novos gastos livres.',
+  });
 }
 
 async function thisMonth(userId) {
   const now = spParts();
   const today = `${monthKey(now.year, now.month)}-${String(now.day).padStart(2, '0')}`;
   const items = await loadDueItems(userId);
-  return listMonth(items, now.year, now.month, { markLate: true, today });
+  return listMonth(items, now.year, now.month, { markLate: true, today, horizon: 'este mês' });
 }
 
 async function nextMonth(userId) {
   const now = spParts();
   const next = shiftMonth(now.year, now.month, 1);
   const items = await loadDueItems(userId);
-  return listMonth(items, next.year, next.month);
+  return listMonth(items, next.year, next.month, { horizon: 'no próximo mês' });
 }
 
 async function invoices(userId) {
@@ -906,19 +957,35 @@ async function invoices(userId) {
      LIMIT 20`,
     [userId]
   );
-  if (!result.rows.length) return answer(['Nenhuma fatura de cartão em aberto.']);
+  if (!result.rows.length) {
+    return professionalAnswer({
+      headline: 'Não há fatura de cartão em aberto',
+      kicker: 'Nada marcado como fatura ou cartão pendente.',
+      next: 'Quando lançar a fatura em Dívidas (tipo cartão), eu passo a avisar o vencimento.',
+    });
+  }
   const total = result.rows.reduce((sum, row) => sum + Number(row.amount), 0);
   const now = spParts();
   const today = `${monthKey(now.year, now.month)}-${String(now.day).padStart(2, '0')}`;
-  const lines = [
-    `**Faturas em aberto: ${plainMoney(total)}**`,
-    ...result.rows.map((row) => {
+  const lateCount = result.rows.filter((row) => {
+    const due = String(row.due_date || '').slice(0, 10);
+    return due && due < today;
+  }).length;
+  return professionalAnswer({
+    headline: `Suas faturas em aberto somam ${plainMoney(total)}`,
+    total: `${plainMoney(total)}|faturas em aberto`,
+    kicker: lateCount
+      ? `${result.rows.length} fatura(s), com ${lateCount} atrasada(s):`
+      : `${result.rows.length} fatura(s) para acompanhar:`,
+    items: result.rows.map((row) => {
       const due = String(row.due_date || '').slice(0, 10);
       const late = due && due < today ? ' · atrasada' : '';
-      return `• ${row.name} — ${plainMoney(row.amount)} (vence ${formatDay(due)}${late})`;
+      return `${row.name} — ${plainMoney(row.amount)} · vence ${formatDay(due)}${late}`;
     }),
-  ];
-  return answer(lines);
+    next: lateCount
+      ? 'Pague a fatura atrasada primeiro; rolar saldo vira juros compostos.'
+      : 'Programe o pagamento na data e evite usar o limite de novo no mesmo ciclo.',
+  });
 }
 
 async function subscriptions(userId) {
@@ -926,23 +993,32 @@ async function subscriptions(userId) {
     `SELECT name, amount::float8 AS amount, due_date::text AS due_date, cycle
      FROM subscriptions
      WHERE user_id = $1 AND active = TRUE
-     ORDER BY due_date NULLS LAST, id
+     ORDER BY amount DESC, id
      LIMIT 20`,
     [userId]
   );
-  if (!result.rows.length) return answer(['Nenhuma assinatura ativa.']);
+  if (!result.rows.length) {
+    return professionalAnswer({
+      headline: 'Você não tem assinaturas ativas cadastradas',
+      kicker: 'Quando cadastrar Netflix, academia, iCloud e afins, eu mostro o custo mensal.',
+      next: 'Lance cada plano em Assinaturas com o valor e a próxima cobrança.',
+    });
+  }
   const monthly = result.rows.reduce((sum, row) => {
     const amount = Number(row.amount);
     return sum + (row.cycle === 'yearly' ? amount / 12 : amount);
   }, 0);
-  const lines = [
-    `**Assinaturas ativas · ~${plainMoney(monthly)}/mês**`,
-    ...result.rows.map((row) => {
+  const pricey = result.rows[0];
+  return professionalAnswer({
+    headline: `Suas assinaturas custam cerca de ${plainMoney(monthly)} por mês`,
+    total: `${plainMoney(monthly)}|assinaturas / mês`,
+    kicker: `${result.rows.length} plano(s) ativo(s):`,
+    items: result.rows.map((row) => {
       const cycle = row.cycle === 'yearly' ? 'anual' : 'mensal';
-      return `• ${row.name} — ${plainMoney(row.amount)} (${cycle}, próxima ${formatDay(row.due_date)})`;
+      return `${row.name} — ${plainMoney(row.amount)} (${cycle}, próxima ${formatDay(row.due_date)})`;
     }),
-  ];
-  return answer(lines);
+    next: `Revise se ainda usa ${pricey.name} (${plainMoney(pricey.amount)}). Cortar 1 plano ocioso já aumenta a sobra.`,
+  });
 }
 
 async function tips(userId) {
@@ -995,77 +1071,59 @@ async function tips(userId) {
   const expense = Number(summary.rows[0].expense);
   const balance = income - expense;
   const rate = income > 0 ? Math.round((balance / income) * 100) : null;
-  const tipsList = [];
-
-  if (income <= 0 && expense <= 0) {
-    tipsList.push('Lance receitas e despesas neste mês para eu montar dicas com os seus números.');
-  } else {
-    if (rate != null && rate < 10) {
-      tipsList.push(`Sua sobra este mês está em ${rate}%. Meta saudável: guardar pelo menos 10–20% da receita.`);
-    } else if (rate != null && rate >= 20) {
-      tipsList.push(`Boa: cerca de ${rate}% da receita sobrou. Dá para mandar parte disso para um cofrinho ou investimento.`);
-    } else if (balance < 0) {
-      tipsList.push(`As despesas passaram as receitas em ${plainMoney(Math.abs(balance))}. Priorize cortar o que não é essencial esta semana.`);
-    } else if (rate != null) {
-      tipsList.push(`Você está com ~${rate}% de sobra. Dá para subir isso revisando as maiores categorias abaixo.`);
-    }
-  }
-
-  if (cats.rows.length) {
-    const top = cats.rows[0];
-    tipsList.push(
-      `Maior gasto do mês: ${top.name} (${plainMoney(top.total)}). Tente um teto 10–15% menor na próxima quinzena.`
-    );
-    if (cats.rows[1]) {
-      tipsList.push(`Em seguida vem ${cats.rows[1].name} (${plainMoney(cats.rows[1].total)}).`);
-    }
-  }
-
+  const late = items.filter((item) => isLate(item, today));
+  const lateTotal = late.reduce((sum, item) => sum + item.amount, 0);
   const monthlySubs = subs.rows.reduce((sum, row) => {
     const amount = Number(row.amount);
     return sum + (row.cycle === 'yearly' ? amount / 12 : amount);
   }, 0);
-  if (subs.rows.length) {
-    const pricey = subs.rows[0];
-    tipsList.push(
-      `Assinaturas ativas ~${plainMoney(monthlySubs)}/mês. A mais cara é ${pricey.name} (${plainMoney(pricey.amount)}): vale pausar ou trocar de plano?`
-    );
+  const next = shiftMonth(now.year, now.month, 1);
+  const nextTotal = items
+    .filter((item) => inMonth(item, next.year, next.month))
+    .reduce((sum, item) => sum + item.amount, 0);
+
+  let headline = 'Ainda preciso dos seus lançamentos para orientar com precisão';
+  if (late.length) {
+    headline = `Prioridade agora: quitar ${plainMoney(lateTotal)} em atraso`;
+  } else if (balance < 0) {
+    headline = `Este mês está ${plainMoney(Math.abs(balance))} no vermelho`;
+  } else if (rate != null && rate < 10) {
+    headline = `Sua sobra está baixa: cerca de ${rate}% da receita`;
+  } else if (rate != null && rate >= 20) {
+    headline = `Boa margem: cerca de ${rate}% da receita sobrou`;
+  } else if (rate != null) {
+    headline = `Você está com cerca de ${rate}% de sobra este mês`;
+  } else if (income > 0 || expense > 0) {
+    headline = `Resultado de ${monthLabel(now.year, now.month)}: ${plainMoney(balance)}`;
   }
 
-  const late = items.filter((item) => isLate(item, today));
+  const actions = [];
   if (late.length) {
-    const lateTotal = late.reduce((sum, item) => sum + item.amount, 0);
-    tipsList.push(
-      `Há ${late.length} item(ns) atrasado(s) (~${plainMoney(lateTotal)}). Quitar isso antes de novos gastos evita juros e estresse.`
-    );
+    actions.push(`Quite o atrasado (${late.length} item/itens) antes de qualquer meta nova.`);
+  }
+  if (cats.rows[0]) {
+    actions.push(`Maior gasto: ${cats.rows[0].name} (${plainMoney(cats.rows[0].total)}). Defina um teto 10–15% menor na próxima quinzena.`);
+  }
+  if (subs.rows[0]) {
+    actions.push(`Assinaturas ~${plainMoney(monthlySubs)}/mês. Revise ${subs.rows[0].name} (${plainMoney(subs.rows[0].amount)}) e pause o que não usa.`);
   } else if (debts.rows.length) {
     const debtTotal = debts.rows.reduce((sum, row) => sum + Number(row.amount), 0);
-    tipsList.push(
-      `Dívidas em aberto: ${plainMoney(debtTotal)}. Negocie a de maior juros primeiro e evite rolar fatura.`
-    );
+    actions.push(`Dívidas em aberto: ${plainMoney(debtTotal)}. Negocie a de maior juros primeiro.`);
+  }
+  if (nextTotal > 0 && actions.length < 3) {
+    actions.push(`Já há ${plainMoney(nextTotal)} previstos no mês que vem — separe esse valor agora.`);
+  }
+  if (!actions.length) {
+    actions.push('Lance receitas, despesas e vencimentos para eu montar um plano com os seus números.');
   }
 
-  const next = shiftMonth(now.year, now.month, 1);
-  const nextItems = items.filter((item) => inMonth(item, next.year, next.month));
-  if (nextItems.length) {
-    const nextTotal = nextItems.reduce((sum, item) => sum + item.amount, 0);
-    tipsList.push(
-      `No mês que vem já dá para prever ${plainMoney(nextTotal)} em vencimentos. Separe esse valor agora.`
-    );
-  }
-
-  if (!tipsList.length) {
-    tipsList.push('Ainda tenho pouco histórico. Lance mais movimentos e pergunte de novo.');
-  }
-
-  tipsList.push('Regra prática: pague o essencial, corte 1 assinatura ociosa e guarde um valor fixo todo mês — mesmo pequeno.');
-
-  return answer([
-    '**Dicas para economizar**',
-    `Resumo de ${monthLabel(now.year, now.month)}: receitas ${plainMoney(income)} · despesas ${plainMoney(expense)} · saldo ${plainMoney(balance)}`,
-    '',
-    ...tipsList.map((tip) => `• ${tip}`),
-  ]);
+  return professionalAnswer({
+    headline,
+    total: `${plainMoney(balance)}|resultado de ${monthLabel(now.year, now.month)}`,
+    kicker: `Receitas ${plainMoney(income)} · despesas ${plainMoney(expense)}. Plano em 3 passos:`,
+    items: actions.slice(0, 3),
+    next: 'Escolha 1 ação desta lista hoje. Se quiser, pergunte “consigo guardar R$ X?” com um valor.',
+  });
 }
 
 async function templateForIntent(intent, userId) {
