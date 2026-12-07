@@ -2691,9 +2691,10 @@ app.get('/advisor/status', auth, (req, res) => {
 app.post('/advisor/ask', auth, async (req, res) => {
   const message = String(req.body?.message || '').trim();
   if (!message) return res.status(400).json({ error: 'Escreva uma pergunta' });
-  if (message.length > 400) return res.status(400).json({ error: 'Pergunta muito longa' });
+  if (message.length > 600) return res.status(400).json({ error: 'Pergunta muito longa' });
+  const history = advisor.cleanHistory(req.body?.history);
   try {
-    const result = await advisor.ask(req.user.id, message);
+    const result = await advisor.ask(req.user.id, message, { history });
     return res.json({
       answer: result.textPlain,
       intent: advisor.detectIntent(message),

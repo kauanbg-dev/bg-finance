@@ -14,6 +14,24 @@ let botUsername = '';
 let ready = false;
 const seenUpdates = new Set();
 const chatHits = new Map();
+// memória curta da conversa com o consultor (some depois de 30 min parado)
+const chatHistory = new Map();
+const HISTORY_TTL = 30 * 60 * 1000;
+
+function historyFor(chatId) {
+  const entry = chatHistory.get(chatId);
+  if (!entry || Date.now() - entry.at > HISTORY_TTL) {
+    chatHistory.delete(chatId);
+    return [];
+  }
+  return entry.items;
+}
+
+function remember(chatId, question, reply) {
+  const items = [...historyFor(chatId), { role: 'user', content: question }, { role: 'assistant', content: reply }].slice(-8);
+  chatHistory.set(chatId, { at: Date.now(), items });
+  if (chatHistory.size > 500) chatHistory.delete(chatHistory.keys().next().value);
+}
 
 function configured() {
   return ready;
@@ -123,13 +141,36 @@ async function categoryId(userId, type, name) {
   return result.rows[0] ? result.rows[0].id : null;
 }
 
+function fitTelegram(text) {
+  const value = String(text || '');
+  if (value.length <= 4000) return value;
+  const cut = value.slice(0, 3900);
+  const end = cut.lastIndexOf('\n');
+  return `${cut.slice(0, end > 2000 ? end : cut.length)}\n…`;
+}
+
 async function send(chatId, text) {
-  await api('sendMessage', {
-    chat_id: chatId,
-    text,
-    parse_mode: 'HTML',
-    disable_web_page_preview: true,
-  });
+  const body = fitTelegram(text);
+  try {
+    await api('sendMessage', {
+      chat_id: chatId,
+      text: body,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+    });
+  } catch (err) {
+    // se o HTML vier quebrado, manda como texto puro em vez de não responder
+    if (!/parse entities|can't parse/i.test(String(err.message || ''))) throw err;
+    await api('sendMessage', {
+      chat_id: chatId,
+      text: body.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'),
+      disable_web_page_preview: true,
+    });
+  }
+}
+
+function typing(chatId) {
+  return api('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
 }
 
 async function notifyAdmin(title, user, extra = []) {
@@ -210,15 +251,21 @@ function helpText() {
     '<code>/proximo</code> quanto pagar no mês que vem',
     '<code>/vence</code> o que vence este mês',
     '<code>/faturas</code> faturas de cartão em aberto',
+    '<code>/cartoes</code> limite usado e disponível',
+    '<code>/assinaturas</code> assinaturas ativas',
+    '<code>/investimentos</code> quanto você tem guardado',
+    '<code>/emprestimos</code> quem te deve e a quem você deve',
     '<code>/dicas</code> ideias para economizar',
     '<code>/extrato</code> últimos lançamentos',
     '<code>/gasto 49,90 mercado</code>',
     '<code>/receita 1500 salario</code>',
+    '<code>/limpar</code> começa uma conversa nova',
     '<code>/desvincular</code>',
     '',
-    'Também dá para perguntar em português, tipo:',
-    '<i>quanto eu pago no próximo mês?</i>',
-    '<i>quero economizar, me dá uma dica</i>',
+    'Também dá para perguntar qualquer coisa em português, tipo:',
+    '<i>quanto gastei com mercado este mês?</i>',
+    '<i>consigo guardar 500 este mês?</i>',
+    '<i>como importo o extrato do banco?</i>',
   ].join('\n');
 }
 
@@ -357,13 +404,21 @@ async function handleMessage(message) {
   }
 
   const parsed = parseCommand(text);
+  const slash = text.trim().startsWith('/');
+  // sem barra, só vale como comando a palavra sozinha (ou "gasto 50 mercado");
+  // "receita do mês passado?" é pergunta para o consultor, não lançamento
+  const cmd = parsed && (
+    slash
+    || !parsed.rest
+    || (/^(gasto|despesa|receita|entrada)$/.test(parsed.command) && /^(r\$\s*)?\d/i.test(parsed.rest))
+  ) ? parsed.command : '';
 
-  if (parsed?.command === 'start' || parsed?.command === 'ajuda' || parsed?.command === 'help') {
+  if (cmd === 'start' || cmd === 'ajuda' || cmd === 'help') {
     await send(chat.id, helpText());
     return;
   }
 
-  if (parsed?.command === 'id') {
+  if (cmd === 'id') {
     await send(chat.id, `Seu chat id: <code>${chat.id}</code>`);
     return;
   }
@@ -385,52 +440,41 @@ async function handleMessage(message) {
     return;
   }
 
-  if (parsed?.command === 'desvincular' || parsed?.command === 'sair') {
+  if (cmd === 'limpar' || cmd === 'nova' || cmd === 'reset') {
+    chatHistory.delete(chat.id);
+    await send(chat.id, 'Pronto, conversa nova. Pode perguntar.');
+    return;
+  }
+  if (cmd === 'desvincular' || cmd === 'sair') {
+    chatHistory.delete(chat.id);
     await db.query('UPDATE users SET telegram_chat_id = NULL WHERE id = $1', [user.id]);
     await send(chat.id, 'Conta desvinculada deste chat.');
     return;
   }
-  if (parsed?.command === 'saldo' || parsed?.command === 'resumo') {
+  if (cmd === 'saldo' || cmd === 'resumo') {
     await send(chat.id, await monthSummary(user.id));
     return;
   }
-  if (parsed?.command === 'dividas' || parsed?.command === 'divida') {
+  if (cmd === 'dividas' || cmd === 'divida') {
     await send(chat.id, await debtList(user.id));
     return;
   }
-  if (parsed?.command === 'extrato') {
+  if (cmd === 'extrato') {
     await send(chat.id, await recentLines(user.id));
     return;
   }
-  if (parsed?.command === 'gasto' || parsed?.command === 'despesa') {
+  if (cmd === 'gasto' || cmd === 'despesa') {
     await send(chat.id, await addTransaction(user.id, 'expense', parsed.rest));
     return;
   }
-  if (parsed?.command === 'receita' || parsed?.command === 'entrada') {
+  if (cmd === 'receita' || cmd === 'entrada') {
     await send(chat.id, await addTransaction(user.id, 'income', parsed.rest));
     return;
   }
-  if (
-    parsed?.command === 'proximo'
-    || parsed?.command === 'vence'
-    || parsed?.command === 'mes'
-    || parsed?.command === 'fatura'
-    || parsed?.command === 'faturas'
-    || parsed?.command === 'assinatura'
-    || parsed?.command === 'assinaturas'
-    || parsed?.command === 'dica'
-    || parsed?.command === 'dicas'
-    || parsed?.command === 'economia'
-    || parsed?.command === 'economizar'
-    || parsed?.command === 'consultor'
-    || !parsed
-  ) {
-    const result = await advisor.ask(user.id, text);
-    await send(chat.id, result.textHtml);
-    return;
-  }
-
-  const result = await advisor.ask(user.id, text);
+  // o resto (comandos do consultor e perguntas livres) vai para o consultor
+  await typing(chat.id);
+  const result = await advisor.ask(user.id, text, { history: historyFor(chat.id) });
+  if (!slash) remember(chat.id, text.trim().slice(0, 600), result.textPlain);
   await send(chat.id, result.textHtml);
 }
 
@@ -501,12 +545,13 @@ function setup(app, auth) {
     if (!TOKEN || !secretOk(req.get('x-telegram-bot-api-secret-token'))) {
       return res.status(404).json({ error: 'Nao encontrado' });
     }
-    res.json({ ok: true });
+    // responde só no fim: na Vercel a função pode ser congelada logo depois da resposta
     try {
       await onUpdate(req.body);
     } catch (err) {
       console.error('Erro no webhook do Telegram:', err);
     }
+    res.json({ ok: true });
   });
 }
 

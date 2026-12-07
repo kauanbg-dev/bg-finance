@@ -68,7 +68,9 @@ Se já existir uma conta com o mesmo e-mail, o Google é ligado a ela. Se não e
 
 Crie um bot no [@BotFather](https://t.me/BotFather) e coloque o token em `TELEGRAM_BOT_TOKEN`. O `APP_URL` precisa ser `https://bgfinancee.vercel.app`. Na subida, o servidor registra o webhook sozinho.
 
-No app, em Ajustes, a pessoa gera um código e envia `/vincular CODIGO` para o bot. Depois disso valem `/saldo`, `/dividas`, `/proximo`, `/vence`, `/faturas`, `/dicas`, `/gasto 49,90 mercado` e `/receita 1500 salario`. Também dá para perguntar em português (ex.: “quanto eu pago no próximo mês?” ou “consigo guardar 500 este mês?”). O mesmo consultor existe no app, em Mais → Consultor.
+No app, em Ajustes, a pessoa gera um código e envia `/vincular CODIGO` para o bot. Depois disso valem `/saldo`, `/dividas`, `/proximo`, `/vence`, `/faturas`, `/cartoes`, `/assinaturas`, `/investimentos`, `/emprestimos`, `/extrato`, `/dicas`, `/gasto 49,90 mercado`, `/receita 1500 salario` e `/limpar` (começa uma conversa nova). Também dá para perguntar qualquer coisa em português (ex.: “quanto gastei com mercado este mês e no mês passado?”, “consigo guardar 500 este mês?” ou “como importo o extrato do banco?”). O mesmo consultor existe no app, em Mais → Consultor.
+
+Com IA ligada, toda pergunta escrita vai para o modelo junto com um resumo completo da conta (mês atual e passado por categoria, histórico de 6 meses, vencimentos, dívidas, cartões e limite, assinaturas, investimentos, empréstimos entre pessoas e últimos lançamentos), um guia de onde fica cada coisa no app e as últimas mensagens da conversa, para entender perguntas de continuação. Comandos com `/` respondem na hora, sem IA.
 
 Para respostas mais específicas com IA **grátis**, crie uma chave em [console.groq.com](https://console.groq.com) (sem cartão) e coloque `GROQ_API_KEY` na Vercel. O padrão é o modelo `openai/gpt-oss-120b`. Alternativas: `OPENAI_API_KEY` ou `AI_GATEWAY_API_KEY`. Sem chave, o consultor segue só com regras e dicas básicas.
 
