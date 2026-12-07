@@ -373,12 +373,12 @@ function validTransaction(description, amount, type) {
   );
 }
 
-async function findCategoryId(userId, type, body) {
+async function findCategoryId(userId, type, body, q = db) {
   if (body.category_id !== undefined && body.category_id !== null && body.category_id !== '') {
     const id = Number(body.category_id);
     if (!Number.isNaN(id)) {
       // só aceita categoria padrão ou do próprio usuário
-      const own = await db.query(
+      const own = await q.query(
         'SELECT 1 FROM categories WHERE id = $1 AND (user_id IS NULL OR user_id = $2)',
         [id, userId]
       );
@@ -390,7 +390,7 @@ async function findCategoryId(userId, type, body) {
   const name = String(body.category || '').trim();
   if (!name) return null;
 
-  const result = await db.query(
+  const result = await q.query(
     `SELECT id
      FROM categories
      WHERE type = $1
@@ -1607,7 +1607,8 @@ app.post('/imports/statement', auth, async (req, res) => {
       }
 
       const category = mapBankCategory(`${row.category || ''} ${description}`, type);
-      const categoryId = await findCategoryId(req.user.id, type, { category });
+      // usa a conexão da transação: pedir outra ao pool podia travar
+      const categoryId = await findCategoryId(req.user.id, type, { category }, client);
       const inserted = await client.query(
         `INSERT INTO transactions (description, amount, type, user_id, category_id, date)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -2013,6 +2014,8 @@ app.post('/cards/:id/charges', auth, async (req, res) => {
   if (!cardId || !charge) return res.status(400).json({ error: 'Dados invalidos' });
 
   const client = await db.pool.connect();
+  // devolve a conexão antes do walletSnapshot: com poucas conexões no pool, pedir outra travava até o 504
+  let released = false;
   try {
     await client.query('BEGIN');
     const owned = await client.query('SELECT id, issuer FROM cards WHERE id = $1 AND user_id = $2', [cardId, req.user.id]);
@@ -2030,14 +2033,16 @@ app.post('/cards/:id/charges', auth, async (req, res) => {
     await client.query('UPDATE card_charges SET position = $1 WHERE id = $1 AND position = 0', [result.rows[0].id]);
     if (!charge.paid) await adjustCardInvoice(client, req.user.id, card, charge.amount);
     await client.query('COMMIT');
+    client.release();
+    released = true;
     const snap = await walletSnapshot(req.user.id);
     return res.status(201).json({ ...result.rows[0], ...snap });
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (!released) await client.query('ROLLBACK').catch(() => {});
     console.error('Erro ao lancar no cartao:', err);
     return res.status(500).json({ error: 'Erro ao lancar no cartao' });
   } finally {
-    client.release();
+    if (!released) client.release();
   }
 });
 
@@ -2048,6 +2053,8 @@ app.put('/cards/:id/charges/:chargeId', auth, async (req, res) => {
   if (!cardId || !chargeId || !charge) return res.status(400).json({ error: 'Dados invalidos' });
 
   const client = await db.pool.connect();
+  // devolve a conexão antes do walletSnapshot: com poucas conexões no pool, pedir outra travava até o 504
+  let released = false;
   try {
     await client.query('BEGIN');
     const owned = await client.query('SELECT id, issuer FROM cards WHERE id = $1 AND user_id = $2', [cardId, req.user.id]);
@@ -2081,14 +2088,16 @@ app.put('/cards/:id/charges/:chargeId', auth, async (req, res) => {
     );
     if (delta) await adjustCardInvoice(client, req.user.id, card, delta);
     await client.query('COMMIT');
+    client.release();
+    released = true;
     const snap = await walletSnapshot(req.user.id);
     return res.json({ ...result.rows[0], ...snap });
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (!released) await client.query('ROLLBACK').catch(() => {});
     console.error('Erro ao editar lancamento do cartao:', err);
     return res.status(500).json({ error: 'Erro ao editar lancamento do cartao' });
   } finally {
-    client.release();
+    if (!released) client.release();
   }
 });
 
@@ -2098,6 +2107,8 @@ app.delete('/cards/:id/charges/:chargeId', auth, async (req, res) => {
   if (!cardId || !chargeId) return res.status(400).json({ error: 'Dados invalidos' });
 
   const client = await db.pool.connect();
+  // devolve a conexão antes do walletSnapshot: com poucas conexões no pool, pedir outra travava até o 504
+  let released = false;
   try {
     await client.query('BEGIN');
     const owned = await client.query('SELECT id, issuer FROM cards WHERE id = $1 AND user_id = $2', [cardId, req.user.id]);
@@ -2120,14 +2131,16 @@ app.delete('/cards/:id/charges/:chargeId', auth, async (req, res) => {
       await adjustCardInvoice(client, req.user.id, card, -Number(previous.rows[0].amount));
     }
     await client.query('COMMIT');
+    client.release();
+    released = true;
     const snap = await walletSnapshot(req.user.id);
     return res.json({ deleted: result.rowCount, ...snap });
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (!released) await client.query('ROLLBACK').catch(() => {});
     console.error('Erro ao excluir lancamento do cartao:', err);
     return res.status(500).json({ error: 'Erro ao excluir lancamento do cartao' });
   } finally {
-    client.release();
+    if (!released) client.release();
   }
 });
 
