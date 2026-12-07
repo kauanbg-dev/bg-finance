@@ -6150,12 +6150,17 @@ async function askAdvisor(message) {
   const text = String(message || "").trim();
   if (!text || advisorBusy) return;
   setAdvisorBusy(true);
+  // últimas trocas para o consultor entender perguntas de continuação
+  const history = advisorMessages
+    .filter((msg, index) => !(index === 0 && msg.who === "bot" && msg.text === ADVISOR_WELCOME))
+    .slice(-8)
+    .map((msg) => ({ role: msg.who === "user" ? "user" : "assistant", content: String(msg.text || "").slice(0, 1500) }));
   pushAdvisorBubble(text, "user", undefined, { live: true });
   const typing = showAdvisorTyping();
   const started = Date.now();
   let reply;
   try {
-    const result = await api("POST", "/advisor/ask", { message: text });
+    const result = await api("POST", "/advisor/ask", { message: text, history });
     reply = result?.answer || "Não consegui montar a resposta.";
   } catch (err) {
     reply = friendlyError(err, "Não foi possível consultar agora.");
