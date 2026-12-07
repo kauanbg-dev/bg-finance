@@ -5748,7 +5748,7 @@ let advisorFitFrame = 0;
 const ADVISOR_CHAT_KEY = "bg-advisor-chat";
 const ADVISOR_BOT_PHOTO = "advisor-avatar.png";
 const ADVISOR_WELCOME =
-  "Olá! Pergunte o que quiser — até coisas específicas, tipo “consigo guardar 500 este mês?” ou “vale cancelar o iCloud?”. Eu uso seus números do BG Finance.";
+  "Olá! Pergunte o que quiser sobre o seu dinheiro ou sobre o app — tipo “quanto gastei com mercado este mês?”, “quanto tenho de limite no cartão?”, “consigo guardar 500 este mês?” ou “como importo o extrato do banco?”. Eu uso seus números do BG Finance e lembro do que conversamos.";
 
 function advisorChatKey() {
   return `${ADVISOR_CHAT_KEY}:${userId || "anon"}`;
