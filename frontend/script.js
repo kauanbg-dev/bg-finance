@@ -5858,7 +5858,11 @@ function fillAdvisorBubble(bubble, text, who) {
         body.appendChild(list);
       }
       const item = document.createElement("li");
-      appendAdvisorInline(item, line.replace(/^[•\-–*]\s+/, ""));
+      // o li é uma grade (marcador + texto): o texto com negrito precisa ir num único filho,
+      // senão cada pedaço vira um item da grade e o negrito cai na coluna de 5px do marcador
+      const content = document.createElement("span");
+      appendAdvisorInline(content, line.replace(/^[•\-–*]\s+/, ""));
+      item.appendChild(content);
       list.appendChild(item);
       first = false;
       return;
