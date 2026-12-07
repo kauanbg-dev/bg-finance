@@ -1273,6 +1273,52 @@ app.post('/categories', auth, async (req, res) => {
   }
 });
 
+const BUDGET_MAX = 10000000;
+
+app.get('/budgets', auth, async (req, res) => {
+  const result = await db.query(
+    `SELECT b.category_id, c.name AS category_name, b.amount
+     FROM budgets b
+     JOIN categories c ON c.id = b.category_id
+     WHERE b.user_id = $1
+     ORDER BY c.name ASC`,
+    [req.user.id]
+  );
+  return res.json(result.rows);
+});
+
+app.put('/budgets/:categoryId', auth, async (req, res) => {
+  const categoryId = Number(req.params.categoryId);
+  const amount = roundMoney(Number(req.body?.amount));
+  if (!Number.isInteger(categoryId) || categoryId <= 0 || !(amount > 0) || amount > BUDGET_MAX) {
+    return res.status(400).json({ error: 'Dados invalidos' });
+  }
+
+  const category = await db.query(
+    `SELECT id, name FROM categories
+     WHERE id = $1 AND type = 'expense' AND (user_id IS NULL OR user_id = $2)`,
+    [categoryId, req.user.id]
+  );
+  if (!category.rows[0]) return res.status(404).json({ error: 'Categoria nao encontrada' });
+
+  const result = await db.query(
+    `INSERT INTO budgets (user_id, category_id, amount)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, category_id) DO UPDATE SET amount = EXCLUDED.amount
+     RETURNING category_id, amount`,
+    [req.user.id, categoryId, amount]
+  );
+  return res.json({ ...result.rows[0], category_name: category.rows[0].name });
+});
+
+app.delete('/budgets/:categoryId', auth, async (req, res) => {
+  const categoryId = Number(req.params.categoryId);
+  if (!Number.isInteger(categoryId) || categoryId <= 0) return res.status(400).json({ error: 'Dados invalidos' });
+  const result = await db.query('DELETE FROM budgets WHERE user_id = $1 AND category_id = $2', [req.user.id, categoryId]);
+  if (!result.rowCount) return res.status(404).json({ error: 'Limite nao encontrado' });
+  return res.json({ deleted: 1 });
+});
+
 app.get('/transactions', auth, async (req, res) => {
   const month = String(req.query.month || '').trim();
 

@@ -33,10 +33,10 @@
   <link rel="icon" type="image/png" href="/icon-192.png?v=fe55e205" sizes="192x192" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=6fc2ddd0" />
   <title>BG Finance</title>
-  <link rel="preload" href="style.css?v=7a27f28f" as="style">
-  <link rel="preload" href="script.js?v=2b4221b3" as="script">
+  <link rel="preload" href="style.css?v=596ca86b" as="style">
+  <link rel="preload" href="script.js?v=2426c70d" as="script">
   <link rel="preload" href="logo.png?v=e8f2ae09" as="image">
-  <link rel="stylesheet" href="style.css?v=7a27f28f" />
+  <link rel="stylesheet" href="style.css?v=596ca86b" />
 </head>
 <body>
   <div class="boot-screen" id="boot-screen" aria-live="polite" aria-busy="true">
@@ -273,6 +273,40 @@
       <div class="filter-actions" id="filter-actions" hidden>
         <button class="btn secondary" id="clear-filter" type="button">Limpar</button>
         <button class="btn secondary" id="export-csv" type="button">Exportar CSV</button>
+      </div>
+    </div>
+
+    <div class="sheet-card budget-card" id="budget-card">
+      <div class="chart-header">
+        <div>
+          <h2 id="budget-heading">Orçamento do mês</h2>
+          <p class="muted" id="budget-summary">Quanto você quer gastar em cada categoria</p>
+        </div>
+        <button type="button" class="btn secondary budget-add" id="budget-add">+ Limite</button>
+      </div>
+      <div class="budget-total" id="budget-total" hidden>
+        <div class="budget-bar"><span id="budget-total-fill"></span></div>
+      </div>
+      <form id="budget-form" class="budget-form" hidden>
+        <div class="field">
+          <label for="budget-category">Categoria</label>
+          <select id="budget-category"></select>
+        </div>
+        <div class="field">
+          <label for="budget-amount">Limite por mês</label>
+          <input type="text" id="budget-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" required>
+        </div>
+        <p class="muted budget-hint" id="budget-hint"></p>
+        <div class="budget-form-actions">
+          <button type="button" class="btn secondary" id="budget-cancel">Cancelar</button>
+          <button type="button" class="btn danger" id="budget-delete" hidden>Remover</button>
+          <button type="submit" class="btn primary">Salvar</button>
+        </div>
+      </form>
+      <ul class="budget-list" id="budget-list"></ul>
+      <div class="budget-empty" id="budget-empty" hidden>
+        <p class="empty-note">Defina um limite para Alimentação, Lazer, Transporte… e acompanhe aqui quanto já foi. O app avisa quando chegar perto.</p>
+        <button type="button" class="btn secondary" id="budget-suggest">Sugerir pela média dos últimos 3 meses</button>
       </div>
     </div>
 
@@ -1311,7 +1345,7 @@
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="password-policy.js?v=6887709a" defer></script>
-  <script src="script.js?v=2b4221b3" defer></script>
+  <script src="script.js?v=2426c70d" defer></script>
   <script src="theme.js"></script>
   <script src="pwa.js?v=dc7e2f75"></script>
 </body>

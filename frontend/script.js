@@ -496,6 +496,7 @@ function previewPiggy(name, category, notes, deposits) {
 }
 
 let previewCards = [];
+let previewBudgets = null;
 let previewLoans = null;
 
 function seedPreviewCards() {
@@ -971,6 +972,28 @@ function previewApi(method, url, body) {
       };
     }
     return { ...previewProfile };
+  }
+  if (url === "/budgets" || url.startsWith("/budgets/")) {
+    if (!previewBudgets) {
+      previewBudgets = [
+        { category_id: "Alimentação", category_name: "Alimentação", amount: 700 },
+        { category_id: "Contas", category_name: "Contas", amount: 100 },
+        { category_id: "Pets", category_name: "Pets", amount: 95 },
+        { category_id: "Saúde", category_name: "Saúde", amount: 200 },
+      ];
+    }
+    const key = decodeURIComponent(url.split("/")[2] || "");
+    if (method === "GET") return previewBudgets.map((b) => ({ ...b }));
+    const index = previewBudgets.findIndex((b) => String(b.category_id) === key);
+    if (method === "DELETE") {
+      if (index >= 0) previewBudgets.splice(index, 1);
+      return { deleted: 1 };
+    }
+    const cat = categoriesFor("expense").find((c) => String(c.id) === key);
+    const saved = { category_id: key, category_name: cat ? cat.name : key, amount: Number(body.amount) };
+    if (index >= 0) previewBudgets[index] = saved;
+    else previewBudgets.push(saved);
+    return { ...saved };
   }
   if (url === "/categories") {
     if (method === "POST") return { id: `custom-${++previewSeq}`, name: body.name, type: body.type, user_id: 1 };
@@ -3091,6 +3114,7 @@ function renderDashboard() {
   const { income, expense } = totals(rows);
   renderCards(rows, income, expense);
   renderTable(rows);
+  renderBudgets();
   if (chartsFoldOpen()) updateCharts(rows, income, expense);
   renderPivot(rows);
 }
@@ -3143,6 +3167,265 @@ async function loadTransactions() {
   loading = false;
   refreshCatFilter();
   renderDashboard();
+}
+
+/* ---------- orçamento por categoria ---------- */
+
+let budgets = [];
+let budgetsLoaded = false;
+let editingBudgetKey = null;
+// último percentual visto por categoria no mês corrente, pra avisar só quando cruzar 80% ou 100%
+let budgetSeen = null;
+
+const budgetList = document.getElementById("budget-list");
+const budgetEmpty = document.getElementById("budget-empty");
+const budgetSummary = document.getElementById("budget-summary");
+const budgetHeading = document.getElementById("budget-heading");
+const budgetTotal = document.getElementById("budget-total");
+const budgetTotalFill = document.getElementById("budget-total-fill");
+const budgetForm = document.getElementById("budget-form");
+const budgetCategory = document.getElementById("budget-category");
+const budgetAmount = document.getElementById("budget-amount");
+const budgetHint = document.getElementById("budget-hint");
+const budgetDeleteBtn = document.getElementById("budget-delete");
+
+function budgetMonth() {
+  return monthFilter?.value || today().slice(0, 7);
+}
+
+function spentByCategory(month) {
+  const spent = new Map();
+  allTransactions.forEach((t) => {
+    if (t.type !== "expense" || !txDate(t).startsWith(month)) return;
+    const key = catKey(inferCategory(t));
+    spent.set(key, (spent.get(key) || 0) + Number(t.amount));
+  });
+  return spent;
+}
+
+function budgetLevel(pct) {
+  if (pct >= 100) return "over";
+  if (pct >= 80) return "warn";
+  return "ok";
+}
+
+function budgetRows(month) {
+  const spent = spentByCategory(month);
+  return budgets
+    .map((b) => {
+      const limit = Number(b.amount);
+      const used = spent.get(catKey(b.category_name)) || 0;
+      const pct = limit > 0 ? (used / limit) * 100 : 0;
+      return { ...b, limit, used, pct, level: budgetLevel(pct) };
+    })
+    .sort((a, b) => b.pct - a.pct);
+}
+
+function daysLeftIn(month) {
+  if (month !== today().slice(0, 7)) return 0;
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return last - new Date().getDate() + 1;
+}
+
+function budgetNote(row, daysLeft) {
+  const left = row.limit - row.used;
+  if (left < 0) return `Passou ${money(-left)}`;
+  if (daysLeft > 0 && left > 0) return `Restam ${money(left)} · ${money(left / daysLeft)}/dia`;
+  return `Restam ${money(left)}`;
+}
+
+function warnBudgetCrossings(rows, month) {
+  if (month !== today().slice(0, 7)) return;
+  const now = new Map(rows.map((r) => [catKey(r.category_name), r]));
+  if (budgetSeen) {
+    for (const [key, row] of now) {
+      const before = budgetSeen.get(key);
+      if (before == null) continue;
+      if (before < 100 && row.pct >= 100) {
+        toast(`Você passou do limite de ${row.category_name} (${money(row.used)} de ${money(row.limit)})`, "error");
+      } else if (before < 80 && row.pct >= 80) {
+        toast(`${row.category_name} já está em ${Math.round(row.pct)}% do limite do mês`, "error");
+      }
+    }
+  }
+  budgetSeen = new Map([...now].map(([key, row]) => [key, row.pct]));
+}
+
+function renderBudgets() {
+  if (!budgetList) return;
+  const month = budgetMonth();
+  const [y, m] = month.split("-");
+  budgetHeading.textContent = `Orçamento de ${MONTHS_LONG[Number(m) - 1].toLowerCase()}${month.slice(0, 4) === today().slice(0, 4) ? "" : ` de ${y}`}`;
+  const rows = budgetRows(month);
+  if (budgetsLoaded) warnBudgetCrossings(rows, month);
+
+  budgetEmpty.hidden = rows.length > 0 || !budgetsLoaded;
+  budgetTotal.hidden = rows.length === 0;
+  if (!rows.length) {
+    budgetList.innerHTML = "";
+    budgetSummary.textContent = "Quanto você quer gastar em cada categoria";
+    return;
+  }
+
+  const limit = rows.reduce((s, r) => s + r.limit, 0);
+  const used = rows.reduce((s, r) => s + r.used, 0);
+  const pct = limit > 0 ? (used / limit) * 100 : 0;
+  const over = rows.filter((r) => r.level === "over").length;
+  budgetSummary.textContent = `${money(used)} de ${money(limit)} · ${Math.round(pct)}%` + (over ? ` · ${over} acima do limite` : "");
+  budgetTotalFill.style.width = `${Math.min(100, pct)}%`;
+  budgetTotalFill.className = `is-${budgetLevel(pct)}`;
+
+  const daysLeft = daysLeftIn(month);
+  budgetList.innerHTML = rows
+    .map((r) => `
+      <li>
+        <button type="button" class="budget-row is-${r.level}" data-budget="${escapeHtml(catKey(r.category_name))}">
+          <span class="budget-row-top">
+            <span class="budget-name"><span class="menu-dot" style="--c:${catColor(r.category_name)}"></span>${escapeHtml(r.category_name)}</span>
+            <span class="budget-values"><strong>${money(r.used)}</strong> <span class="muted">de ${money(r.limit)}</span></span>
+          </span>
+          <span class="budget-bar"><span class="is-${r.level}" style="width:${Math.min(100, r.pct)}%"></span></span>
+          <span class="budget-row-foot">
+            <span class="budget-note">${budgetNote(r, daysLeft)}</span>
+            <span class="budget-pct">${Math.round(r.pct)}%</span>
+          </span>
+        </button>
+      </li>`)
+    .join("");
+}
+
+function budgetCategoryOptions(keepKey) {
+  const taken = new Set(budgets.map((b) => catKey(b.category_name)));
+  return categoriesFor("expense").filter((c) => !taken.has(catKey(c.name)) || catKey(c.name) === keepKey);
+}
+
+function averageSpent(name, month, months = 3) {
+  const key = catKey(name);
+  let total = 0;
+  for (let i = 1; i <= months; i++) total += spentByCategory(shiftMonth(month, -i)).get(key) || 0;
+  return total / months;
+}
+
+function paintBudgetHint() {
+  const option = budgetCategory.selectedOptions[0];
+  if (!option) {
+    budgetHint.textContent = "";
+    return;
+  }
+  const avg = averageSpent(option.textContent, budgetMonth());
+  budgetHint.textContent = avg > 0
+    ? `Média dos últimos 3 meses: ${money(avg)}`
+    : "Sem gastos nessa categoria nos últimos 3 meses";
+}
+
+function openBudgetForm(row) {
+  editingBudgetKey = row ? catKey(row.category_name) : null;
+  const options = budgetCategoryOptions(editingBudgetKey);
+  if (!options.length) return toast("Todas as categorias já têm limite", "error");
+  budgetCategory.innerHTML = options.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
+  if (row) {
+    const match = options.find((c) => catKey(c.name) === editingBudgetKey);
+    if (match) budgetCategory.value = String(match.id);
+  }
+  budgetCategory.disabled = Boolean(row);
+  budgetAmount.value = row ? String(Number(row.amount).toFixed(2)).replace(".", ",") : "";
+  budgetDeleteBtn.hidden = !row;
+  budgetForm.hidden = false;
+  paintBudgetHint();
+  budgetAmount.focus();
+}
+
+function closeBudgetForm() {
+  budgetForm.hidden = true;
+  editingBudgetKey = null;
+}
+
+async function loadBudgets() {
+  try {
+    budgets = await api("GET", "/budgets");
+  } catch {
+    budgets = [];
+  }
+  budgetsLoaded = true;
+  budgetSeen = null;
+  renderBudgets();
+}
+
+async function saveBudget(categoryId, amount) {
+  const saved = await api("PUT", `/budgets/${encodeURIComponent(categoryId)}`, { amount });
+  const key = catKey(saved.category_name);
+  budgets = budgets.filter((b) => catKey(b.category_name) !== key).concat(saved);
+  return saved;
+}
+
+async function suggestBudgets() {
+  const month = budgetMonth();
+  const picks = categoriesFor("expense")
+    .filter((c) => !isSavedMoney(c.name))
+    .map((c) => ({ ...c, avg: averageSpent(c.name, month) }))
+    .filter((c) => c.avg > 0)
+    .sort((a, b) => b.avg - a.avg)
+    .slice(0, 6)
+    .map((c) => ({ ...c, amount: Math.ceil(c.avg / 10) * 10 }));
+  if (!picks.length) return toast("Ainda não há gastos nos últimos 3 meses para sugerir", "error");
+  const list = picks.map((c) => `${c.name}: ${money(c.amount)}`).join("\n");
+  const ok = await askDialog({ title: "Criar estes limites?", text: `Pela média dos últimos 3 meses:\n${list}`, okLabel: "Criar limites" });
+  if (!ok) return;
+  try {
+    for (const c of picks) await saveBudget(c.id, c.amount);
+    budgetSeen = null;
+    renderBudgets();
+    toast(`${picks.length} limite${picks.length === 1 ? "" : "s"} criado${picks.length === 1 ? "" : "s"}`);
+  } catch (err) {
+    toast(friendlyError(err), "error");
+    await loadBudgets();
+  }
+}
+
+function bindBudgets() {
+  if (!budgetForm) return;
+  document.getElementById("budget-add")?.addEventListener("click", () => {
+    if (!budgetForm.hidden && !editingBudgetKey) return closeBudgetForm();
+    openBudgetForm(null);
+  });
+  document.getElementById("budget-cancel")?.addEventListener("click", closeBudgetForm);
+  document.getElementById("budget-suggest")?.addEventListener("click", suggestBudgets);
+  budgetCategory.addEventListener("change", paintBudgetHint);
+  budgetList.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-budget]");
+    if (!btn) return;
+    const row = budgets.find((b) => catKey(b.category_name) === btn.dataset.budget);
+    if (row) openBudgetForm(row);
+  });
+  budgetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const amount = parseAmount(budgetAmount.value);
+    if (!Number.isFinite(amount)) return toast("Informe um valor válido", "error");
+    try {
+      const saved = await saveBudget(budgetCategory.value, amount);
+      budgetSeen?.delete(catKey(saved.category_name));
+      closeBudgetForm();
+      renderBudgets();
+      toast(`Limite de ${saved.category_name} salvo`);
+    } catch (err) {
+      toast(friendlyError(err), "error");
+    }
+  });
+  budgetDeleteBtn.addEventListener("click", async () => {
+    const row = budgets.find((b) => catKey(b.category_name) === editingBudgetKey);
+    if (!row) return closeBudgetForm();
+    const ok = await askDialog({ title: `Remover o limite de ${row.category_name}?`, okLabel: "Remover", danger: true });
+    if (!ok) return;
+    try {
+      await api("DELETE", `/budgets/${encodeURIComponent(row.category_id)}`);
+      budgets = budgets.filter((b) => b !== row);
+      closeBudgetForm();
+      renderBudgets();
+    } catch (err) {
+      toast(friendlyError(err), "error");
+    }
+  });
 }
 
 let incomes = [];
@@ -7474,6 +7757,7 @@ window.addEventListener("pageshow", (event) => {
   bindTelegram();
   bindAdvisor();
   bindIncomes();
+  bindBudgets();
   bindOnboard();
   const start = viewFromHash();
   if (start !== "home") showView(start, false);
@@ -7490,6 +7774,7 @@ window.addEventListener("pageshow", (event) => {
       loadSavings(),
       loadCards(),
       loadIncomes(),
+      loadBudgets(),
     ]);
   } catch (err) {
     toast(err.message || "Não foi possível carregar o painel", "error");
@@ -7500,7 +7785,7 @@ window.addEventListener("pageshow", (event) => {
 
 /* ---------- controles customizados ---------- */
 
-function enhanceSelect(select, { colorize = ["category", "category-filter", "edit-category", "save-category"].includes(select?.id) } = {}) {
+function enhanceSelect(select, { colorize = ["category", "category-filter", "edit-category", "save-category", "budget-category"].includes(select?.id) } = {}) {
   if (!select || select.dataset.enhanced) return;
   select.dataset.enhanced = "1";
   select.classList.add("native-field");

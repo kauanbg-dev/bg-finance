@@ -218,6 +218,17 @@ async function initDatabase() {
       date TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+  // limite mensal por categoria de despesa (um por categoria)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS budgets (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, category_id)
+    );
+  `);
+
   await pool.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS position INTEGER`);
   await pool.query(`UPDATE transactions SET position = id WHERE position IS NULL`);
   await pool.query(`ALTER TABLE transactions ALTER COLUMN position SET DEFAULT 0`);
