@@ -4037,7 +4037,11 @@ const sheetTitle = document.getElementById("tx-modal-title");
 function sheetTitleFor(form) {
   const id = form?.id;
   if (id === "transaction-form") return "Novo lançamento";
-  if (id === "debt-form") return editingDebtId ? "Editar dívida" : "Nova dívida";
+  if (id === "debt-form") {
+    const invoice = debtKind?.value === "credit_card";
+    if (editingDebtId) return invoice ? "Editar fatura" : "Editar dívida";
+    return "Nova dívida";
+  }
   if (id === "loan-form") return editingLoanId ? "Editar empréstimo" : "Novo empréstimo";
   if (id === "card-form") return editingCardId ? "Editar cartão" : "Novo cartão";
   if (id === "charge-form") return editingCharge ? "Editar extrato" : "Lançar no extrato";
@@ -4880,7 +4884,8 @@ function bindDebts() {
       const settled = paid !== wasPaid ? await settleCardInvoice(cardId, amount, paid) : 0;
       if (onPanel) await addDebtAsExpense({ name, amount });
       if (paid !== wasPaid) toast(paidDebtToast(paid, onPanel, settled));
-      else toast(editingDebtId ? "Dívida atualizada" : "Dívida adicionada");
+      else if (editingDebtId) toast(kind === "credit_card" ? "Fatura atualizada" : "Dívida atualizada");
+      else toast("Dívida adicionada");
       resetDebtForm();
       await loadDebts();
     } catch (err) {
@@ -7080,7 +7085,31 @@ function invoiceRow(debt) {
   pay.className = "pay-btn";
   pay.textContent = "Paguei";
   pay.addEventListener("click", () => setDebtPaid(debt, true));
-  actions.append(pay);
+  // edita e exclui aqui mesmo, sem precisar ir até Dívidas (abre o mesmo formulário da fatura)
+  const more = document.createElement("details");
+  more.className = "charge-more";
+  const summary = document.createElement("summary");
+  summary.textContent = "Mais";
+  summary.setAttribute("aria-label", "Mais ações da fatura");
+  const menu = document.createElement("div");
+  menu.className = "charge-more-menu";
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.textContent = "Editar";
+  edit.addEventListener("click", () => {
+    more.removeAttribute("open");
+    startEditDebt(debt);
+  });
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Excluir";
+  remove.addEventListener("click", () => {
+    more.removeAttribute("open");
+    removeDebt(debt);
+  });
+  menu.append(edit, remove);
+  more.append(summary, menu);
+  actions.append(pay, more);
   row.append(name, amount, meta, actions);
   return row;
 }
