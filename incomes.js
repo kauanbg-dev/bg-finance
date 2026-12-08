@@ -175,11 +175,23 @@ function parseSchedule(body, { fromDay } = {}) {
   };
 }
 
+// último dia em que o salário ainda está no prazo: no "Nº dia útil" é o próprio dia;
+// em dia fixo ou quinzena, se cair em fim de semana ou feriado, vai para o próximo dia útil
+function payDeadline(kind, nextDate) {
+  let day = String(nextDate || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || parseKind(kind) === 'business') return day;
+  for (let step = 0; step < 10 && !isBusinessDay(day); step += 1) day = addDays(day, 1);
+  return day;
+}
+
+// só fica atrasado depois que passa o prazo; antes disso, quem respondeu "ainda não" fica aguardando
 function decorate(row, today = todaySp()) {
   const next = String(row.next_date || '').slice(0, 10);
-  const due = Boolean(row.active !== false && next && next <= today);
-  const late = Boolean(row.missed) || (due && next < today);
-  return { ...row, pay_kind: row.pay_kind || 'monthly', due, late };
+  const active = row.active !== false;
+  const deadline = payDeadline(row.pay_kind, next);
+  const due = Boolean(active && next && next <= today);
+  const late = Boolean(due && deadline && deadline < today);
+  return { ...row, pay_kind: row.pay_kind || 'monthly', deadline, due, late, waiting: Boolean(due && !late && row.missed) };
 }
 
 async function salaryCategoryId(userId) {
@@ -292,6 +304,7 @@ module.exports = {
   todaySp,
   nextDateFrom,
   parseSchedule,
+  payDeadline,
   list,
   confirm,
   decorate,

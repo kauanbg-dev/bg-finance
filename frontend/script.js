@@ -634,11 +634,22 @@ function advancePayDate(payDay, current, kind = "monthly") {
   return nextPayDate(payDay, addDaysIso(String(current).slice(0, 10), 1), kind);
 }
 
+// último dia no prazo: no "Nº dia útil" é o próprio dia; em dia fixo ou quinzena,
+// fim de semana ou feriado empurra para o próximo dia útil
+function incomeDeadline(kind, nextDate) {
+  let day = String(nextDate || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || kind === "business") return day;
+  for (let step = 0; step < 10 && !isBusinessDay(day); step += 1) day = addDaysIso(day, 1);
+  return day;
+}
+
+// só fica atrasado depois que passa o prazo; antes disso, quem respondeu "ainda não" fica aguardando
 function decorateIncome(row, now = today()) {
   const next = String(row.next_date || "").slice(0, 10);
+  const deadline = incomeDeadline(row.pay_kind || "monthly", next);
   const due = Boolean(row.active !== false && next && next <= now);
-  const late = Boolean(row.missed) || (due && next < now);
-  return { ...row, pay_kind: row.pay_kind || "monthly", due, late };
+  const late = Boolean(due && deadline && deadline < now);
+  return { ...row, pay_kind: row.pay_kind || "monthly", deadline, due, late, waiting: Boolean(due && !late && row.missed) };
 }
 
 function seedPreviewIncomes() {
@@ -3243,11 +3254,15 @@ function renderSalaryCard() {
   const total = active.reduce((sum, item) => sum + Number(item.amount), 0);
   const next = [...active].sort((a, b) => String(a.next_date).localeCompare(String(b.next_date)))[0];
   const when = String(next.next_date || "").slice(0, 10);
-  if (kicker) kicker.textContent = next.late ? "Atrasado" : next.due ? "Confirmar se caiu" : next.name;
+  const limit = String(next.deadline || when).slice(0, 10);
+  const limitLabel = limit === today() ? "hoje" : formatDate(limit);
+  if (kicker) kicker.textContent = next.late ? "Atrasado" : next.waiting ? "Aguardando" : next.due ? "Confirmar se caiu" : next.name;
   if (amountEl) amountEl.textContent = money(total);
   if (nextEl) {
-    if (next.late) nextEl.textContent = when ? `Devia ter caído em ${formatDate(when)} · ${incomeKindLabel(next.pay_kind, next.pay_day)}` : "Salário atrasado";
-    else if (next.due) nextEl.textContent = "Estava previsto para hoje. Confirme se caiu na conta.";
+    if (next.late) nextEl.textContent = limit ? `Prazo era ${formatDate(limit)} · ${incomeKindLabel(next.pay_kind, next.pay_day)}` : "Salário atrasado";
+    else if (next.waiting) nextEl.textContent = `Ainda não caiu · pode cair até ${limitLabel}`;
+    else if (next.due && when === today()) nextEl.textContent = "Estava previsto para hoje. Confirme se caiu na conta.";
+    else if (next.due) nextEl.textContent = `Previsto para ${formatDate(when)}, pode cair até ${limitLabel}. Confirme se caiu.`;
     else nextEl.textContent = when ? `Próximo em ${formatDate(when)} · ${incomeKindLabel(next.pay_kind, next.pay_day)}` : "Confirma na hora de cair";
   }
   if (edit) edit.textContent = next.due ? "Caiu?" : "Editar";
@@ -3291,8 +3306,10 @@ async function askDueSalaries() {
     const ok = await askDialog({
       title: item.late ? "Salário atrasado" : "O salário caiu?",
       text: item.late
-        ? `${item.name} de ${money(item.amount)} deveria ter caído em ${formatDate(item.next_date)}. Caiu na conta?`
-        : `${item.name} de ${money(item.amount)} estava previsto para hoje. Caiu na conta?`,
+        ? `${item.name} de ${money(item.amount)} deveria ter caído até ${formatDate(item.deadline || item.next_date)}. Caiu na conta?`
+        : String(item.next_date).slice(0, 10) === today()
+          ? `${item.name} de ${money(item.amount)} estava previsto para hoje. Caiu na conta?`
+          : `${item.name} de ${money(item.amount)} estava previsto para ${formatDate(item.next_date)} e pode cair até ${formatDate(item.deadline || item.next_date)}. Caiu na conta?`,
       okLabel: "Sim, caiu",
       cancelLabel: "Ainda não",
     });
