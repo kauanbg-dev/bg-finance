@@ -1,4 +1,5 @@
 const db = require('./database');
+const incomes = require('./incomes');
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -421,8 +422,13 @@ async function buildContext(userId) {
     '== Salários / rendas fixas ==',
     ...(salaries.rows.length
       ? salaries.rows.map((row) => {
-          const lateSalary = row.missed || String(row.next_date || '').slice(0, 10) < today;
-          return `• ${row.name} ${plainMoney(row.amount)} — ${payKindLabel(row)}; próximo ${formatDay(row.next_date)}${lateSalary ? ' (atrasado até a pessoa confirmar se caiu)' : ' (só vira receita depois que a pessoa confirma que caiu)'}`;
+          const info = incomes.decorate(row, today);
+          const status = info.late
+            ? ` (ATRASADO: o prazo era ${formatDay(info.deadline)} e a pessoa ainda não confirmou que caiu)`
+            : info.due
+              ? ` (ainda NO PRAZO, pode cair até ${formatDay(info.deadline)}; não é atraso${info.waiting ? '; a pessoa disse que ainda não caiu' : ''})`
+              : ' (só vira receita depois que a pessoa confirma que caiu)';
+          return `• ${row.name} ${plainMoney(row.amount)} — ${payKindLabel(row)}; próximo ${formatDay(row.next_date)}${status}`;
         })
       : ['• nenhum cadastrado (dá para definir no Painel, em Salário → Definir)']),
     '',
@@ -593,6 +599,7 @@ function advisorSystemPrompt() {
     '7) Para "consigo comprar/guardar X?" considere resultado do mês, o que ainda vence até o fim do mês, atrasados e a média dos meses anteriores; dê um sim/não claro com o motivo.',
     '8) Valores sempre em R$ no padrão brasileiro (R$ 1.250,00). Datas em DD/MM.',
     '9) Nunca peça senha, código de verificação ou número completo de cartão.',
+    '10) Só diga que o salário está atrasado quando o resumo marcar ATRASADO (passou do prazo). Se estiver no prazo, diga que ainda pode cair até a data do prazo.',
     '',
     'Formato:',
     '• Texto simples. Pode usar **negrito** só para destacar o número principal ou um título curto.',
