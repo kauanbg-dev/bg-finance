@@ -28,6 +28,13 @@ O servidor sobe na Vercel e o banco continua no Neon. As chaves de e-mail, Teleg
 - PostgreSQL (Neon)
 - HTML, CSS e JavaScript (`frontend/`)
 
+## Organização do servidor
+
+- `server.js`: monta o app (segurança, arquivos do `frontend/`, rotas, limpeza diária e inicialização).
+- `routes/`: um arquivo por assunto (`auth`, `account`, `transactions`, `debts`, `cards`, `subscriptions`, `salary`, `savings`, `loans`, `advisor`).
+- `server/`: peças compartilhadas pelas rotas (`session` com login e cookies, `mail`, `wallet` com cartões e faturas, `ordering`, `helpers`, `config`).
+- Na raiz: `database.js` (tabelas), `incomes.js` (datas do salário), `advisor.js` (consultor) e `telegram.js` (bot).
+
 ## Backup e recuperação (Neon)
 
 Os dados ficam no PostgreSQL hospedado no [Neon](https://neon.tech). O app não grava dump local: o backup é o da própria plataforma.
