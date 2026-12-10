@@ -212,7 +212,7 @@ async function forgotPassword(req, res) {
       await sendResetEmail(email, user.name, link);
       delivered = true;
     } catch (mailErr) {
-      console.error('E-mail de redefinicao falhou:', mailErr.message);
+      console.error('E-mail de redefinicao falhou (confira BREVO_API_KEY e MAIL_FROM na Vercel):', mailErr.message);
     }
     if (user.telegram_chat_id) {
       try {
@@ -224,7 +224,8 @@ async function forgotPassword(req, res) {
     }
     if (!delivered) {
       return res.status(500).json({
-        error: 'Nao foi possivel enviar o link. No Render, defina BREVO_API_KEY e MAIL_FROM, ou vincule o Telegram em Ajustes.',
+        // o motivo exato fica no log da Vercel ("E-mail de redefinicao falhou: ..."); quem pediu só precisa saber que não foi
+        error: 'Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.',
       });
     }
     audit('password_reset_requested', { userId: user.id, ip: clientIp(req), email: emailHint(email) });

@@ -16,7 +16,7 @@ const FAKE_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT
 const SESSION_COOKIE = 'bg_session';
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_JWT = '7d';
-// rate limit em memória mesmo. só funciona porque o Render roda um processo só
+// rate limit em memória: na Vercel cada instância tem o seu, então ele segura rajadas, não é um limite exato
 const attempts = new Map();
 const failedLogins = new Map();
 const FAILED_LOGIN_ALERT = 5;
@@ -77,7 +77,7 @@ function cookieValue(req, name) {
 function sessionCookie() {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER_EXTERNAL_URL),
+    secure: process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL),
     sameSite: 'lax',
     maxAge: SESSION_MS,
     path: '/',

@@ -4,8 +4,8 @@ const advisor = require('./advisor');
 
 const TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const ADMIN_CHAT_ID = String(process.env.ADMIN_TELEGRAM_CHAT_ID || '').trim();
-const APP_URL = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
-// sai do JWT_SECRET pra não precisar de mais uma variável no Render
+const { APP_URL } = require('./server/config');
+// sai do JWT_SECRET pra não precisar de mais uma variável na Vercel
 const WEBHOOK_SECRET = process.env.JWT_SECRET
   ? crypto.createHmac('sha256', process.env.JWT_SECRET).update('telegram-webhook').digest('hex')
   : '';

@@ -1,5 +1,5 @@
 // o nome do cache é gerado pelo scripts/version-assets.js, não editar na mão
-const CACHE = 'bg-finance-0f626dbf';
+const CACHE = 'bg-finance-66cafd8e';
 const SHELL = [
   '/login.html',
   '/logo.png',

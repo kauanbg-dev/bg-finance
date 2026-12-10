@@ -43,9 +43,9 @@ app.use(helmet({
   },
 }));
 
-// no Render o TLS termina no proxy; se alguém chegar em http, manda pra https
+// na Vercel o TLS termina no proxy; se alguém chegar em http, manda pra https
 function forceHttps(req, res, next) {
-  const live = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER_EXTERNAL_URL);
+  const live = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   if (!live) return next();
   if (req.secure || req.get('x-forwarded-proto') === 'https') return next();
   const host = req.get('host');
