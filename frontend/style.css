@@ -4624,3 +4624,35 @@ html[data-theme="light"]{
 @media (prefers-reduced-transparency: reduce){
   .topbar, .tabbar, .nav-more-list{ background: var(--panel-solid); }
 }
+
+/* CANTOS DOS CARTÕES: um raio só para o app inteiro.
+   O que fica perto do canto usa  raio do cartão − espaço  (cantos concêntricos). */
+:root{ --raio-cartao: 28px; }
+.sheet-card,
+.sheet-card.debt-group,
+.chart-card,
+.card,
+.salary-card,
+.due-strip,
+.charts-fold,
+.filter-row,
+.day-card,
+.preview-banner{
+  border-radius: var(--raio-cartao);
+}
+/* o que encosta perto do canto de um cartão: raio do cartão − espaço até a borda */
+.card .card-icon{ border-radius: calc(var(--raio-cartao) - 15px); }          /* 28 − 15 = 13 */
+.salary-card #salary-edit{ border-radius: calc(var(--raio-cartao) - 17px); } /* 28 − 17 = 11 */
+.due-strip .pay-btn{ border-radius: calc(var(--raio-cartao) - 13px); }       /* 28 − 13 = 15 */
+.sheet-card.debt-group .paid-toggle{ border-radius: calc(var(--raio-cartao) - 13px); }
+/* dentro de um dia: a linha fica a 13 do canto; os botões que encostam na linha (espaço 0) usam o mesmo raio */
+.day-card .action-btn,
+.day-card .drag-handle,
+.day-card .day-line{ border-radius: calc(var(--raio-cartao) - 13px); }
+.filter-row{ --espaco: 13px; }
+.filter-row :is(input, select, .btn, .icon-btn, .menu-select-btn){
+  border-radius: calc(var(--raio-cartao) - var(--espaco));
+}
+@media (min-width: 1100px){
+  .filter-row{ --espaco: 11px; } /* padding 10 + borda 1 */
+}
