@@ -4221,7 +4221,7 @@ function showView(name, scroll = true) {
   if (name !== "advisor") advisorPushed = false;
   if (name === "home" && chartsNeedDraw) renderDashboard();
   else if (name === "home") requestAnimationFrame(() => Object.values(charts).forEach((chart) => chart?.resize()));
-  if (name === "settings") loadTelegram();
+  if (name === "settings") { loadTelegram(); loadIsland(); }
   if (scroll) window.scrollTo(0, 0);
   if (name === "advisor") openAdvisorScreen();
   else fitAdvisor();
@@ -6307,6 +6307,67 @@ async function loadTelegram() {
   }
 }
 
+function paintIsland(active, lastUsed) {
+  const status = document.getElementById("island-status");
+  if (!status) return;
+  status.textContent = active
+    ? lastUsed
+      ? `Chave ativa. Último uso em ${new Date(lastUsed).toLocaleString("pt-BR")}.`
+      : "Chave ativa, ainda não usada."
+    : "Nenhuma chave ativa.";
+  document.getElementById("island-generate").textContent = active ? "Gerar nova chave" : "Gerar chave";
+  document.getElementById("island-revoke").hidden = !active;
+}
+
+async function loadIsland() {
+  const status = document.getElementById("island-status");
+  if (!status) return;
+  try {
+    const data = await api("GET", "/island/token");
+    paintIsland(Boolean(data?.active), data?.last_used_at);
+  } catch (err) {
+    status.textContent = friendlyError(err, "Não foi possível carregar a ilha agora.");
+  }
+}
+
+function bindIsland() {
+  document.getElementById("island-generate")?.addEventListener("click", async () => {
+    const button = document.getElementById("island-generate");
+    button.disabled = true;
+    try {
+      const data = await api("POST", "/island/token");
+      document.getElementById("island-key-value").textContent = data.token;
+      document.getElementById("island-key").hidden = false;
+      paintIsland(true, null);
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.getElementById("island-copy")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById("island-key-value").textContent);
+      toast("Chave copiada");
+    } catch {
+      toast("Não consegui copiar. Selecione e copie a chave manualmente", "error");
+    }
+  });
+
+  document.getElementById("island-revoke")?.addEventListener("click", async () => {
+    try {
+      await api("DELETE", "/island/token");
+      document.getElementById("island-key").hidden = true;
+      document.getElementById("island-key-value").textContent = "";
+      paintIsland(false, null);
+      toast("Chave revogada");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+}
+
 function bindTelegram() {
   document.getElementById("telegram-link")?.addEventListener("click", async () => {
     const button = document.getElementById("telegram-link");
@@ -7616,6 +7677,7 @@ window.addEventListener("pageshow", (event) => {
   bindSavings();
   bindCards();
   bindTelegram();
+  bindIsland();
   bindAdvisor();
   bindIncomes();
   bindOnboard();

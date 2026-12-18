@@ -107,6 +107,7 @@ app.get('/', (req, res) => {
 app.use(require('./routes/auth'));
 app.use(require('./routes/account'));
 app.use(require('./routes/transactions'));
+app.use(require('./routes/island'));
 app.use(require('./routes/debts'));
 app.use(require('./routes/cards'));
 app.use(require('./routes/subscriptions'));
