@@ -34,7 +34,7 @@ window.addEventListener("resize", fitWatch);
 window.visualViewport?.addEventListener("resize", fitWatch);
 
 const CATEGORY_KEY = "bg-finance-categories";
-const INCOME_CATS = ["Salário", "Freelance", "Investimentos", "Benefícios", "Reembolso", "Outros"];
+const INCOME_CATS = ["Salário", "Freelance", "Investimentos", "Benefícios", "Reembolso", "Resgate", "Outros"];
 const EXPENSE_CATS = [
   "Alimentação",
   "Moradia",
@@ -1280,6 +1280,28 @@ function previewApi(method, url, body) {
     seedPreviewSavings();
     const parts = url.split("/").filter(Boolean);
     const id = parts[1];
+    if (parts[2] === "withdraw" && method === "POST") {
+      const saving = previewSavings.find((item) => String(item.id) === id && item.kind === "piggy");
+      if (!saving) throw new Error("Cofrinho não encontrado");
+      const value = Math.round(Number(body.amount) * 100) / 100;
+      if (!(value > 0) || value > Number(saving.amount) + 0.004) throw new Error("Valor maior que o saldo do cofrinho");
+      const day = String(body.date || today()).slice(0, 10);
+      saving.entries = Array.isArray(saving.entries) ? saving.entries : [];
+      saving.entries.unshift({ id: ++previewSeq, amount: -value, deposited_at: day });
+      saving.amount = Math.round(saving.entries.reduce((sum, entry) => sum + Number(entry.amount), 0) * 100) / 100;
+      if (!allTransactions.length) allTransactions = demoTransactions();
+      const txId = ++previewSeq;
+      allTransactions.push({
+        id: txId,
+        position: txId,
+        description: `Resgate: ${saving.name}`,
+        amount: value,
+        type: "income",
+        category_name: "Resgate",
+        date: day,
+      });
+      return { saving: { ...saving, entries: saving.entries.map((entry) => ({ ...entry })) }, transaction_id: txId };
+    }
     if (parts[2] === "entries") {
       const saving = previewSavings.find((item) => String(item.id) === id && item.kind === "piggy");
       if (!saving) return {};
@@ -6389,11 +6411,13 @@ function togglePiggy(id) {
 }
 
 async function removePiggyEntry(item, entry) {
+  const withdrawal = Number(entry.amount) < 0;
   try {
     await api("DELETE", `/savings/${item.id}/entries/${entry.id}`);
     openPiggies.add(item.id);
     await loadSavings();
-    toast("Depósito excluído", "info", {
+    // o resgate já virou receita no painel; apagar daqui só devolve o valor ao cofrinho
+    toast(withdrawal ? "Resgate excluído. A receita no Painel continua lá." : "Depósito excluído", "info", {
       label: "Desfazer",
       run: async () => {
         try {
@@ -6452,6 +6476,33 @@ async function addPiggyMoney(item, amountInput, dateInput, button) {
   }
 }
 
+async function withdrawPiggy(item, amountInput, dateInput, button) {
+  const amount = parseAmount(amountInput.value);
+  const day = dateInput.value || today();
+  if (Number.isNaN(amount) || amount <= 0) {
+    amountInput.focus();
+    return toast("Valor inválido. Use por exemplo 49,90", "error");
+  }
+  if (amount > Number(item.amount) + 0.004) {
+    amountInput.focus();
+    return toast(`O cofrinho só tem ${money(item.amount)}`, "error");
+  }
+  button.disabled = true;
+  try {
+    await api("POST", `/savings/${item.id}/withdraw`, { amount, date: day });
+    openPiggies.add(item.id);
+    amountInput.value = "";
+    await loadSavings();
+    chartsNeedDraw = true;
+    await loadTransactions();
+    toast(`${money(amount)} resgatado de ${item.name} e lançado no Painel`);
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function piggyLog(item) {
   const box = document.createElement("div");
   box.className = "piggy-log";
@@ -6470,8 +6521,19 @@ function piggyLog(item) {
       const when = document.createElement("span");
       when.textContent = formatDate(String(entry.deposited_at).slice(0, 10));
       const value = document.createElement("strong");
-      value.textContent = money(entry.amount);
-      line.append(when, value, debtAction(ICON.trash, "Excluir depósito", () => removePiggyEntry(item, entry), "delete"));
+      const withdrawal = Number(entry.amount) < 0;
+      if (withdrawal) {
+        line.classList.add("is-withdrawal");
+        when.textContent = `${when.textContent} · Resgate`;
+        value.textContent = `− ${money(Math.abs(Number(entry.amount)))}`;
+      } else {
+        value.textContent = money(entry.amount);
+      }
+      line.append(
+        when,
+        value,
+        debtAction(ICON.trash, withdrawal ? "Excluir resgate" : "Excluir depósito", () => removePiggyEntry(item, entry), "delete")
+      );
       box.appendChild(line);
     });
   }
@@ -6498,11 +6560,18 @@ function piggyLog(item) {
   dateInput.value = today();
   dateField.append(dateLabel, dateInput);
 
+  const hint = document.createElement("p");
+  hint.className = "muted piggy-hint";
+  hint.hidden = true;
+  let mode = "add";
   const button = document.createElement("button");
   button.type = "button";
   button.className = "btn primary";
   button.textContent = "Colocar no cofrinho";
-  button.addEventListener("click", () => addPiggyMoney(item, amountInput, dateInput, button));
+  button.addEventListener("click", () => {
+    if (mode === "withdraw") withdrawPiggy(item, amountInput, dateInput, button);
+    else addPiggyMoney(item, amountInput, dateInput, button);
+  });
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.className = "btn secondary";
@@ -6510,25 +6579,39 @@ function piggyLog(item) {
   const actions = document.createElement("div");
   actions.className = "entry-actions";
   actions.append(cancel, button);
-  form.append(amountField, dateField, actions);
+  form.append(hint, amountField, dateField, actions);
   form.hidden = true;
 
+  const launches = document.createElement("div");
+  launches.className = "piggy-launches";
   const launch = document.createElement("button");
   launch.type = "button";
   launch.className = "add-launch add-launch-compact";
   launch.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Colocar dinheiro</span>`;
-  launch.addEventListener("click", () => {
-    launch.hidden = true;
+  const withdraw = document.createElement("button");
+  withdraw.type = "button";
+  withdraw.className = "add-launch add-launch-compact piggy-withdraw";
+  withdraw.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/></svg><span>Resgatar</span>`;
+  withdraw.hidden = !(Number(item.amount) > 0);
+  const openForm = (next) => {
+    mode = next;
+    button.textContent = next === "withdraw" ? "Resgatar e lançar no Painel" : "Colocar no cofrinho";
+    hint.hidden = next !== "withdraw";
+    hint.textContent = `Disponível: ${money(item.amount)}. O valor entra como receita no Painel.`;
+    launches.hidden = true;
     form.hidden = false;
     amountInput.focus();
-  });
+  };
+  launch.addEventListener("click", () => openForm("add"));
+  withdraw.addEventListener("click", () => openForm("withdraw"));
   cancel.addEventListener("click", () => {
     amountInput.value = "";
     dateInput.value = today();
     form.hidden = true;
-    launch.hidden = false;
+    launches.hidden = false;
   });
-  box.append(launch, form);
+  launches.append(launch, withdraw);
+  box.append(launches, form);
   return box;
 }
 

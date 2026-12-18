@@ -2408,6 +2408,11 @@ html[data-theme="light"] .toast{
 }
 .add-launch-compact{ min-height: 44px; margin: 0; font-size: 14px; }
 .piggy-add[hidden]{ display: none !important; }
+.piggy-launches{ display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+.piggy-launches[hidden], .piggy-launches > [hidden]{ display: none !important; }
+.piggy-hint{ grid-column: 1 / -1; margin: 0; font-size: 13px; }
+.piggy-hint[hidden]{ display: none; }
+.piggy-entry.is-withdrawal strong{ color: var(--money-out); }
 .view-head{ margin: 2px 2px 14px; }
 .view-head h2{
   font-size: 22px;

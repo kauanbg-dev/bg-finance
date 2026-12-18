@@ -306,6 +306,7 @@ async function initDatabase() {
         ('Benefícios', 'income'),
         ('Reembolso', 'income'),
         ('Extra', 'income'),
+        ('Resgate', 'income'),
         ('Outros', 'income'),
         ('Alimentação', 'expense'),
         ('Moradia', 'expense'),

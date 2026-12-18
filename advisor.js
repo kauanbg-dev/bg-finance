@@ -232,7 +232,7 @@ async function loadCards(userId) {
 async function loadSavings(userId) {
   const result = await db.query(
     `SELECT s.name, s.kind, s.category, s.amount::float8 AS amount,
-            (SELECT MAX(e.deposited_at)::text FROM piggy_entries e WHERE e.saving_id = s.id) AS last_deposit
+            (SELECT MAX(e.deposited_at)::text FROM piggy_entries e WHERE e.saving_id = s.id AND e.amount > 0) AS last_deposit
      FROM savings s
      WHERE s.user_id = $1
      ORDER BY s.amount DESC, s.id
