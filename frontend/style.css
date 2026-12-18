@@ -2411,12 +2411,14 @@ html[data-theme="light"] .toast{
 .piggy-launches{ display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
 .piggy-launches[hidden], .piggy-launches > [hidden]{ display: none !important; }
 .piggy-action{
+  --raio-icone: 8px;
+  --espaco: 11px; /* (56 de altura − 34 do ícone) / 2 */
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 56px;
   padding: 9px 12px;
-  border-radius: 14px;
+  border-radius: calc(var(--raio-icone) + var(--espaco));
   border: 1px solid var(--pa-line);
   background: var(--pa-bg);
   color: var(--text-strong);
@@ -2444,7 +2446,7 @@ html[data-theme="light"] .toast{
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--raio-icone);
   background: var(--pa-bg-hover);
   color: var(--pa);
 }
@@ -4550,8 +4552,35 @@ html[data-theme="light"]{
   --glass-shadow: 0 10px 30px rgba(15, 23, 42, .12);
 }
 .topbar{
+  --raio: 20px;
+  --espaco: 11px; /* padding do lado (10) + borda (1) */
   padding: 8px 10px;
-  border-radius: 20px;
+  border-radius: var(--raio);
+}
+/* cantos concêntricos: o que encosta perto do canto da barra usa raio da barra − espaço */
+.topbar .brand-logo,
+.topbar .theme-toggle,
+.topbar #logout-btn{
+  border-radius: max(0px, calc(var(--raio) - var(--espaco)));
+}
+@media (max-width: 1099px){
+  .tabbar{
+    --raio: 18px;
+    --espaco: 7px; /* padding de cima (6) + borda (1) */
+    border-radius: var(--raio);
+  }
+  .tabbar > .nav-btn,
+  .nav-overflow > .nav-btn{
+    border-radius: max(0px, calc(var(--raio) - var(--espaco)));
+  }
+}
+.nav-more-list{
+  --raio: 16px;
+  --espaco: 9px; /* padding (8) + borda (1) */
+  border-radius: var(--raio);
+}
+.nav-more-list .nav-btn{
+  border-radius: max(0px, calc(var(--raio) - var(--espaco)));
 }
 @media (min-width: 720px) and (min-height: 501px){
   .topbar{
