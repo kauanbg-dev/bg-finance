@@ -231,6 +231,31 @@ async function initDatabase() {
     await pool.query(`ALTER TABLE ${table} ALTER COLUMN position SET NOT NULL`);
   }
 
+  // chave pessoal da ilha (app Android): só o hash fica no banco; dá acesso apenas a /island/*
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash CHAR(64) NOT NULL UNIQUE,
+      label VARCHAR(40) NOT NULL DEFAULT 'ilha',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_used_at TIMESTAMPTZ,
+      revoked_at TIMESTAMPTZ
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS api_tokens_user_idx ON api_tokens (user_id)`);
+
+  // evita lançamento em dobro quando a ilha reenvia depois de uma falha de rede
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS island_entries (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      client_id VARCHAR(64) NOT NULL,
+      transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, client_id)
+    );
+  `);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS password_resets (
       id SERIAL PRIMARY KEY,
