@@ -707,6 +707,7 @@ input[type="number"]{
   align-items: center;
   gap: 8px;
   flex: 1 1 100%;
+  min-width: 0; /* deixa o e-mail encolher (…) em vez de empurrar o "Sair" para fora da barra */
 }
 .account{
   position: relative;
