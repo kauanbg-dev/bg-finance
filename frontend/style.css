@@ -2410,6 +2410,50 @@ html[data-theme="light"] .toast{
 .piggy-add[hidden]{ display: none !important; }
 .piggy-launches{ display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
 .piggy-launches[hidden], .piggy-launches > [hidden]{ display: none !important; }
+.piggy-action{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--pa-line);
+  background: var(--pa-bg);
+  color: var(--text-strong);
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .1s;
+  --pa: var(--money-in);
+  --pa-bg: rgba(16, 185, 129, .08);
+  --pa-bg-hover: rgba(16, 185, 129, .16);
+  --pa-line: rgba(16, 185, 129, .3);
+}
+.piggy-action.piggy-withdraw{
+  --pa: #fbbf24;
+  --pa-bg: rgba(245, 158, 11, .08);
+  --pa-bg-hover: rgba(245, 158, 11, .16);
+  --pa-line: rgba(245, 158, 11, .32);
+}
+:root[data-theme="light"] .piggy-action.piggy-withdraw{ --pa: #b45309; }
+.piggy-action:hover{ background: var(--pa-bg-hover); border-color: var(--pa); }
+.piggy-action:active{ transform: scale(.98); }
+.piggy-action:focus-visible{ outline: 2px solid var(--pa); outline-offset: 2px; }
+.piggy-action-icon{
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--pa-bg-hover);
+  color: var(--pa);
+}
+.piggy-action-text{ display: grid; gap: 1px; min-width: 0; }
+.piggy-action-text strong{ font-size: 15px; line-height: 1.2; }
+.piggy-action-text small{ font-size: 12px; color: var(--muted, inherit); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.piggy-add .btn.primary{ display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.piggy-add .btn.primary svg{ width: 18px; height: 18px; flex: 0 0 auto; }
+.piggy-submit-withdraw.btn.primary{ background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; }
 .piggy-hint{ grid-column: 1 / -1; margin: 0; font-size: 13px; }
 .piggy-hint[hidden]{ display: none; }
 .piggy-entry.is-withdrawal strong{ color: var(--money-out); }
@@ -2502,7 +2546,7 @@ button.piggy-open{
   align-items: end;
 }
 .piggy-add .btn{ grid-column: auto; min-height: 44px; }
-.piggy-add .entry-actions{ grid-column: 1 / -1; }
+.piggy-add .entry-actions{ grid-area: auto; grid-column: 1 / -1; }
 .day-card{
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr);

@@ -91,6 +91,8 @@ const MONTHS_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set"
 const MONTHS_LONG = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const PALETTE = ["#60a5fa", "#a78bfa", "#34d399", "#f87171", "#fbbf24", "#22d3ee", "#fb7185", "#c084fc", "#4ade80", "#94a3b8"];
 const ICON = {
+  piggySave: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg>',
+  piggyWithdraw: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5"/><path d="M18 12h.01"/><path d="M19 22v-6"/><path d="m22 19-3-3-3 3"/><path d="M6 12h.01"/><circle cx="12" cy="12" r="2"/></svg>',
   edit: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3l-9 9a2 2 0 0 1-.85.5l-2.9.85a.5.5 0 0 1-.6-.6l.85-2.9a2 2 0 0 1 .5-.85z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -6586,16 +6588,20 @@ function piggyLog(item) {
   launches.className = "piggy-launches";
   const launch = document.createElement("button");
   launch.type = "button";
-  launch.className = "add-launch add-launch-compact";
-  launch.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Colocar dinheiro</span>`;
+  launch.className = "piggy-action piggy-save";
+  launch.innerHTML = `<span class="piggy-action-icon">${ICON.piggySave}</span><span class="piggy-action-text"><strong>Guardar</strong><small>Pro cofrinho</small></span>`;
   const withdraw = document.createElement("button");
   withdraw.type = "button";
-  withdraw.className = "add-launch add-launch-compact piggy-withdraw";
-  withdraw.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/></svg><span>Resgatar</span>`;
+  withdraw.className = "piggy-action piggy-withdraw";
+  withdraw.innerHTML = `<span class="piggy-action-icon">${ICON.piggyWithdraw}</span><span class="piggy-action-text"><strong>Resgatar</strong><small>Pro Painel</small></span>`;
   withdraw.hidden = !(Number(item.amount) > 0);
   const openForm = (next) => {
     mode = next;
-    button.textContent = next === "withdraw" ? "Resgatar e lançar no Painel" : "Colocar no cofrinho";
+    button.innerHTML = next === "withdraw"
+      ? `${ICON.piggyWithdraw}<span>Resgatar</span>`
+      : `${ICON.piggySave}<span>Guardar</span>`;
+    button.classList.toggle("piggy-submit-withdraw", next === "withdraw");
+    form.dataset.mode = next;
     hint.hidden = next !== "withdraw";
     hint.textContent = `Disponível: ${money(item.amount)}. O valor entra como receita no Painel.`;
     launches.hidden = true;
