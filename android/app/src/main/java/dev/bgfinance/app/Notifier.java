@@ -42,6 +42,20 @@ final class Notifier {
         try { nm(c).notify(id, b.build()); } catch (SecurityException ignored) {}
     }
 
+    static void alert(Context c, String message) {
+        if (message == null || message.isEmpty()) return;
+        int id = (int) ((System.currentTimeMillis() + message.hashCode()) & 0x7fffffff);
+        Notification n = new Notification.Builder(c, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("Aviso do BG Finance")
+                .setContentText(message)
+                .setStyle(new Notification.BigTextStyle().bigText(message))
+                .setContentIntent(openApp(c))
+                .setAutoCancel(true)
+                .build();
+        try { nm(c).notify(id, n); } catch (SecurityException ignored) {}
+    }
+
     static void undone(Context c, int id, boolean ok) {
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)

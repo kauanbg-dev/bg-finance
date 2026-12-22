@@ -4,6 +4,7 @@ const db = require('../database');
 const { LIMITS, cleanLabel, findCategoryId, parseDate, validTransaction } = require('../server/helpers');
 const { placeOwnedRow, stampPosition } = require('../server/ordering');
 const { auth } = require('../server/session');
+const { checkExpense, learn, learnedCategory } = require('../server/insights');
 
 const router = express.Router();
 
@@ -89,7 +90,10 @@ router.post('/transactions', auth, async (req, res) => {
     return res.status(400).json({ error: 'Dados invalidos' });
   }
 
-  const categoryId = await findCategoryId(req.user.id, type, req.body);
+  const chosen = await findCategoryId(req.user.id, type, req.body);
+  // escolheu a categoria de propósito (learn: true): o app aprende; não mandou nenhuma: usa o que aprendeu
+  if (chosen && req.body.learn === true) await learn(req.user.id, type, description, chosen);
+  const categoryId = chosen || await learnedCategory(req.user.id, type, description);
   const result = date
     ? await db.query(
         `INSERT INTO transactions (description, amount, type, user_id, category_id, date)
@@ -105,7 +109,8 @@ router.post('/transactions', auth, async (req, res) => {
       );
   const createdId = result.rows[0].id;
   await stampPosition(db, createdId);
-  return res.status(201).json({ id: createdId });
+  const alerts = type === 'expense' ? await checkExpense(req.user.id, createdId) : [];
+  return res.status(201).json({ id: createdId, alerts });
 });
 
 router.put('/transactions/:id', auth, async (req, res) => {
@@ -120,6 +125,7 @@ router.put('/transactions/:id', auth, async (req, res) => {
   }
 
   const categoryId = await findCategoryId(req.user.id, type, req.body);
+  const before = await db.query('SELECT category_id FROM transactions WHERE id = $1 AND user_id = $2', [id, req.user.id]);
   const result = date
     ? await db.query(
         `UPDATE transactions
@@ -144,6 +150,8 @@ router.put('/transactions/:id', auth, async (req, res) => {
   if (result.rowCount === 0) {
     return res.status(404).json({ error: 'Transacao nao encontrada' });
   }
+  // trocou a categoria: as próximas compras desse lugar já entram nela
+  if (categoryId && before.rows[0]?.category_id !== categoryId) await learn(req.user.id, type, description, categoryId);
 
   return res.json({ updated: result.rowCount });
 });
@@ -318,7 +326,8 @@ router.post('/imports/statement', auth, async (req, res) => {
 
       const category = mapBankCategory(`${row.category || ''} ${description}`, type);
       // usa a conexão da transação: pedir outra ao pool podia travar
-      const categoryId = await findCategoryId(req.user.id, type, { category }, client);
+      const categoryId = await learnedCategory(req.user.id, type, description, client)
+        || await findCategoryId(req.user.id, type, { category }, client);
       const inserted = await client.query(
         `INSERT INTO transactions (description, amount, type, user_id, category_id, date)
          VALUES ($1, $2, $3, $4, $5, $6)

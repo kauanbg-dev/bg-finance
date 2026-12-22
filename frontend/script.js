@@ -910,6 +910,12 @@ function previewAdvisorAsk(message) {
   };
 }
 
+let previewBudgets = [];
+let previewAlerts = [
+  { id: 1, kind: "budget", message: "Alimentação: você já usou 84% do limite do mês (R$ 672,00 de R$ 800,00)." },
+  { id: 2, kind: "price", message: "NETFLIX.COM ficou mais caro: R$ 39,90 → R$ 44,90 (+R$ 5,00)." },
+];
+
 function previewApi(method, url, body) {
   if (url === "/incomes" || url.startsWith("/incomes/")) {
     seedPreviewIncomes();
@@ -970,6 +976,22 @@ function previewApi(method, url, body) {
     return { code: "DEMO42", username: "bgfinance_bot", expires_in: 900 };
   }
   if (url === "/app/token" && method === "POST") return { token: "bgi_demo_app" };
+  // conta demo: limites e avisos de exemplo
+  if (url === "/budgets") return previewBudgets;
+  if (url.startsWith("/budgets/") && method === "PUT") {
+    const id = decodeURIComponent(url.split("/")[2]);
+    const cat = categoriesFor("expense").find((c) => String(c.id) === id);
+    previewBudgets = previewBudgets.filter((b) => String(b.category_id) !== id);
+    if (!(Number(body?.amount) > 0)) return { removed: true };
+    previewBudgets.push({ category_id: id, name: cat?.name || "Categoria", amount: Number(body.amount), spent: 0 });
+    return { category_id: id, amount: Number(body.amount) };
+  }
+  if (url === "/alerts") return previewAlerts;
+  if (url === "/alerts/read") {
+    previewAlerts = body?.id ? previewAlerts.filter((a) => a.id !== body.id) : [];
+    return { read: 1 };
+  }
+  if (url.startsWith("/categories/guess")) return { category_id: null };
   if (url === "/island/token") {
     // conta demo: chave de mentira, só para ver o card funcionando
     if (method === "POST") return { token: "bgi_demo_chave_de_exemplo_nao_funciona" };
@@ -1751,6 +1773,25 @@ descriptionInput?.addEventListener("input", () => {
   if (typeInput.value !== kind) setType(kind);
   fillCatSelect(categorySelect, kind, cat);
   categorySelect.dispatchEvent(new CustomEvent("change", { detail: "auto" }));
+});
+
+// categoria que aprende: se você já escolheu uma categoria para esse lugar, ela vem marcada
+let guessTimer = 0;
+descriptionInput?.addEventListener("input", () => {
+  clearTimeout(guessTimer);
+  const text = descriptionInput.value.trim();
+  if (categoryTouched || text.length < 3) return;
+  guessTimer = setTimeout(async () => {
+    try {
+      const type = typeInput.value;
+      const data = await api("GET", `/categories/guess?type=${type}&description=${encodeURIComponent(text)}`);
+      if (!data?.category_id || categoryTouched || descriptionInput.value.trim() !== text) return;
+      fillCatSelect(categorySelect, type, data.category_id);
+      categorySelect.dispatchEvent(new CustomEvent("change", { detail: "auto" }));
+    } catch {
+      /* sem sugestão, segue o normal */
+    }
+  }, 450);
 });
 
 newCategoryBtn?.addEventListener("click", async () => {
@@ -3134,6 +3175,125 @@ function renderDashboard() {
   renderTable(rows);
   if (chartsFoldOpen()) updateCharts(rows, income, expense);
   renderPivot(rows);
+  renderBudgets();
+}
+
+/* ---------- limites do mês e avisos ---------- */
+
+let budgets = [];
+
+async function loadBudgets() {
+  try {
+    budgets = (await api("GET", "/budgets")) || [];
+  } catch {
+    budgets = [];
+  }
+  renderBudgets();
+}
+
+function renderBudgets() {
+  const list = document.getElementById("budget-list");
+  if (!list) return;
+  const month = monthFilter?.value || today().slice(0, 7);
+  const spentBy = new Map();
+  const idByName = new Map(budgets.map((b) => [b.name, String(b.category_id)]));
+  for (const t of allTransactions) {
+    if (t.type !== "expense" || txDate(t).slice(0, 7) !== month) continue;
+    const key = t.category_id ? String(t.category_id) : idByName.get(inferCategory(t));
+    if (!key) continue;
+    spentBy.set(key, (spentBy.get(key) || 0) + Number(t.amount));
+  }
+  document.getElementById("budget-empty").hidden = budgets.length > 0;
+  list.innerHTML = "";
+  for (const b of budgets) {
+    const spent = spentBy.get(String(b.category_id)) || 0;
+    const pct = b.amount > 0 ? Math.round((spent / b.amount) * 100) : 0;
+    const row = document.createElement("div");
+    row.className = `budget-row${pct >= 100 ? " over" : pct >= 80 ? " near" : ""}`;
+    row.style.setProperty("--c", catColor(b.name));
+    row.innerHTML = `
+      <div class="budget-top">
+        <button type="button" class="budget-name" title="Mudar limite">${escapeHtml(b.name)}</button>
+        <span class="budget-nums">${money(spent)} de ${money(b.amount)}</span>
+      </div>
+      <div class="budget-bar"><span style="width:${Math.min(pct, 100)}%"></span></div>
+      <span class="budget-left">${pct >= 100 ? `Passou ${money(spent - b.amount)}` : `Faltam ${money(b.amount - spent)} · ${pct}%`}</span>`;
+    row.querySelector(".budget-name").addEventListener("click", () => openBudgetForm(b.category_id, b.amount));
+    list.append(row);
+  }
+}
+
+function openBudgetForm(categoryId, amount) {
+  const form = document.getElementById("budget-form");
+  fillCatSelect(document.getElementById("budget-category"), "expense", categoryId || "Alimentação");
+  document.getElementById("budget-amount").value = amount ? String(amount).replace(".", ",") : "";
+  form.hidden = false;
+  document.getElementById("budget-amount").focus();
+}
+
+function bindBudgets() {
+  const form = document.getElementById("budget-form");
+  if (!form) return;
+  document.getElementById("budget-add").addEventListener("click", () => openBudgetForm());
+  document.getElementById("budget-cancel").addEventListener("click", () => { form.hidden = true; });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const categoryId = encodeURIComponent(document.getElementById("budget-category").value);
+    const raw = document.getElementById("budget-amount").value.trim();
+    const amount = raw ? parseAmount(raw) : 0;
+    if (Number.isNaN(amount) || amount < 0) return toast("Valor inválido. Use por exemplo 800", "error");
+    try {
+      const result = await api("PUT", `/budgets/${categoryId}`, { amount });
+      form.hidden = true;
+      toast(result?.removed ? "Limite removido" : "Limite salvo");
+      await loadBudgets();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+  document.getElementById("alerts-clear")?.addEventListener("click", async () => {
+    try {
+      await api("POST", "/alerts/read", {});
+    } catch {
+      /* some na próxima */
+    }
+    paintAlerts([]);
+  });
+}
+
+const ALERT_ICON = { budget: "🎯", duplicate: "👯", price: "📈", pattern: "📊" };
+
+function paintAlerts(items) {
+  const card = document.getElementById("alerts-card");
+  const list = document.getElementById("alerts-list");
+  if (!card || !list) return;
+  card.hidden = !items.length;
+  list.innerHTML = "";
+  for (const a of items) {
+    const li = document.createElement("li");
+    li.className = `alert-item alert-${a.kind}`;
+    li.innerHTML = `<span class="alert-icon" aria-hidden="true">${ALERT_ICON[a.kind] || "⚠️"}</span>
+      <span class="alert-text">${escapeHtml(a.message)}</span>
+      <button type="button" class="alert-close" aria-label="Dispensar aviso">×</button>`;
+    li.querySelector(".alert-close").addEventListener("click", async () => {
+      li.remove();
+      if (!list.children.length) card.hidden = true;
+      try {
+        await api("POST", "/alerts/read", { id: a.id });
+      } catch {
+        /* volta na próxima vez */
+      }
+    });
+    list.append(li);
+  }
+}
+
+async function loadAlerts() {
+  try {
+    paintAlerts((await api("GET", "/alerts")) || []);
+  } catch {
+    paintAlerts([]);
+  }
 }
 
 /* ---------- carregamento ---------- */
@@ -4014,6 +4174,7 @@ form?.addEventListener("submit", async (e) => {
     return toast("Valor inválido. Use por exemplo 49,90", "error");
   }
   const body = txBody({ description, amount, type: typeInput.value, select: categorySelect, date: dateInput.value || today() });
+  body.learn = categoryTouched;
   if (panelTwin(description, amount, body.date)) {
     const again = await askSameEntry(description, amount, body.date, "no painel");
     if (again !== true) return;
@@ -4040,6 +4201,11 @@ form?.addEventListener("submit", async (e) => {
     resetTxForm();
     toast(`${body.type === "income" ? "Receita" : "Despesa"} de ${money(amount)} adicionada`);
     await loadTransactions();
+    if (created?.alerts?.length) {
+      setTimeout(() => toast(created.alerts[0].message, "error"), 1800);
+      loadAlerts();
+    }
+    loadBudgets();
   } catch (err) {
     toast(err.message, "error");
   } finally {
@@ -7749,6 +7915,7 @@ window.addEventListener("pageshow", (event) => {
   bindTelegram();
   bindIsland();
   bindPhoneApp();
+  bindBudgets();
   setupPhoneApp().catch(() => {});
   bindAdvisor();
   bindIncomes();
@@ -7768,6 +7935,8 @@ window.addEventListener("pageshow", (event) => {
       loadSavings(),
       loadCards(),
       loadIncomes(),
+      loadBudgets(),
+      loadAlerts(),
     ]);
   } catch (err) {
     toast(err.message || "Não foi possível carregar o painel", "error");

@@ -245,6 +245,43 @@ async function initDatabase() {
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS api_tokens_user_idx ON api_tokens (user_id)`);
 
+  // limite de gasto por categoria no mês
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS category_budgets (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+      PRIMARY KEY (user_id, category_id)
+    );
+  `);
+
+  // categoria que aprende: "uber trip" -> Transporte, a partir do que a pessoa escolheu ou corrigiu
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS merchant_rules (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      merchant_key VARCHAR(60) NOT NULL,
+      type VARCHAR(20) NOT NULL,
+      category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, merchant_key, type)
+    );
+  `);
+
+  // avisos: limite, cobrança duplicada, aumento de preço, gasto fora do padrão (key evita repetir o mesmo aviso)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS alerts (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind VARCHAR(20) NOT NULL,
+      key VARCHAR(120) NOT NULL,
+      message TEXT NOT NULL,
+      transaction_id INTEGER REFERENCES transactions(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      read_at TIMESTAMPTZ,
+      UNIQUE (user_id, key)
+    );
+  `);
+
   // login com Google no app Android: o Google não deixa logar dentro do app, então o login é feito no Chrome
   // e volta para o app com um código que vale uma vez só, por 2 minutos (só o hash fica aqui)
   await pool.query(`

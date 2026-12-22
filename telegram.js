@@ -378,8 +378,9 @@ async function addTransaction(userId, type, rest) {
   if (!description || !Number.isFinite(amount) || amount <= 0 || amount >= 1e10) {
     return 'Não entendi o valor. Exemplo: <code>/gasto 49,90 mercado</code>';
   }
+  const insights = require('./server/insights');
   const name = categoryName(`${description} ${match[1]}`, type);
-  const id = await categoryId(userId, type, name);
+  const id = await insights.learnedCategory(userId, type, description) || await categoryId(userId, type, name);
   const created = await db.query(
     `INSERT INTO transactions (description, amount, type, user_id, category_id, date)
      VALUES ($1, $2, $3, $4, $5, $6)
@@ -388,6 +389,8 @@ async function addTransaction(userId, type, rest) {
   );
   if (created.rows[0]) {
     await db.query('UPDATE transactions SET position = $1 WHERE id = $1 AND position = 0', [created.rows[0].id]);
+    // os avisos (limite, padrão...) já chegam no próprio Telegram
+    if (type === 'expense') await insights.checkExpense(userId, created.rows[0].id);
   }
   const label = type === 'income' ? 'Receita' : 'Despesa';
   return `${label} lançada: ${money(amount)} em ${escapeHtml(description)}.`;
@@ -580,4 +583,11 @@ async function start() {
   }
 }
 
-module.exports = { setup, start, configured, username, sendResetLink, sendNewDeviceAlert, notifyLogin, notifyFailedLogins };
+// avisos do app (limite, cobrança duplicada...) para quem ligou o Telegram
+async function sendToChat(chatId, text) {
+  if (!TOKEN || !chatId) return false;
+  await send(chatId, text);
+  return true;
+}
+
+module.exports = { setup, start, configured, username, sendResetLink, sendNewDeviceAlert, notifyLogin, notifyFailedLogins, sendToChat };

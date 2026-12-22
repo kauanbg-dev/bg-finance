@@ -92,6 +92,9 @@ final class Api {
             try {
                 JSONObject r = new JSONObject(body[0]);
                 Notifier.launched(c, r.optString("message", "Compra no débito lançada"), r.optString("client_id"));
+                // avisos que essa compra gerou: limite do mês, duplicada, preço subiu, fora do padrão
+                JSONArray alerts = r.optJSONArray("alerts");
+                for (int i = 0; alerts != null && i < alerts.length(); i++) Notifier.alert(c, alerts.optString(i));
             } catch (Exception ignored) {}
             return true;
         }

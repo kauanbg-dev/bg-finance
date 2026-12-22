@@ -7,6 +7,7 @@ const { LIMITS, cleanLabel, findCategoryId, parseDate, roundMoney, validTransact
 const { stampPosition } = require('../server/ordering');
 const { auth, clientIp, rateLimited, tooMany } = require('../server/session');
 const { parseBank, guessCategory } = require('../server/bank-parser');
+const { checkExpense, learnedCategory } = require('../server/insights');
 
 const router = express.Router();
 const TOKEN_RE = /^Bearer\s+(bgi_[A-Za-z0-9_-]{20,80})$/;
@@ -137,7 +138,7 @@ router.post('/island/transactions', islandAuth, async (req, res) => {
     if (dup.rows[0]) return res.status(200).json({ id: dup.rows[0].transaction_id, duplicate: true });
   }
 
-  const categoryId = await findCategoryId(req.user.id, type, req.body);
+  const categoryId = await findCategoryId(req.user.id, type, req.body) || await learnedCategory(req.user.id, type, description);
   const result = date
     ? await db.query(
         `INSERT INTO transactions (description, amount, type, user_id, category_id, date)
@@ -157,7 +158,8 @@ router.post('/island/transactions', islandAuth, async (req, res) => {
       [req.user.id, clientId, id]
     );
   }
-  return res.status(201).json({ id });
+  const alerts = type === 'expense' ? await checkExpense(req.user.id, id, { auto: true }) : [];
+  return res.status(201).json({ id, alerts: alerts.map((a) => a.message) });
 });
 
 // desfaz um lançamento que a própria ilha criou (ex.: compra no débito lançada sozinha e reconhecida errado).
@@ -204,8 +206,11 @@ router.post('/phone/notification', express.urlencoded({ extended: false, limit: 
   );
   if (dup.rows[0]) return res.json({ launched: false, duplicate: true, id: dup.rows[0].transaction_id, reason: 'Já lançado' });
 
-  const category = guessCategory(found.description);
-  const categoryId = await findCategoryId(req.user.id, 'expense', { category });
+  const learnedId = await learnedCategory(req.user.id, 'expense', found.description);
+  const category = learnedId
+    ? (await db.query('SELECT name FROM categories WHERE id = $1', [learnedId])).rows[0]?.name || guessCategory(found.description)
+    : guessCategory(found.description);
+  const categoryId = learnedId || await findCategoryId(req.user.id, 'expense', { category });
   const description = cleanLabel(found.description, LIMITS.description) || 'Compra no débito';
   const amount = roundMoney(found.amount);
   if (!validTransaction(description, amount, 'expense')) return res.json({ launched: false, reason: 'Valor inválido' });
@@ -223,8 +228,9 @@ router.post('/phone/notification', express.urlencoded({ extended: false, limit: 
     [req.user.id, clientId, id]
   );
   const money = amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const alerts = await checkExpense(req.user.id, id, { auto: true });
   return res.status(201).json({
-    launched: true, id, client_id: clientId, amount, description, category,
+    launched: true, id, client_id: clientId, amount, description, category, alerts: alerts.map((a) => a.message),
     message: `Lançado no BG Finance: ${money} em ${description} (${category})`,
   });
 });

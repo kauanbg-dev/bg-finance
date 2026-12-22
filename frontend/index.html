@@ -33,10 +33,10 @@
   <link rel="icon" type="image/png" href="/icon-192.png?v=fe55e205" sizes="192x192" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=6fc2ddd0" />
   <title>BG Finance</title>
-  <link rel="preload" href="style.css?v=efff2729" as="style">
-  <link rel="preload" href="script.js?v=e40850a1" as="script">
+  <link rel="preload" href="style.css?v=227a8518" as="style">
+  <link rel="preload" href="script.js?v=cbff4de5" as="script">
   <link rel="preload" href="logo.png?v=e8f2ae09" as="image">
-  <link rel="stylesheet" href="style.css?v=efff2729" />
+  <link rel="stylesheet" href="style.css?v=227a8518" />
 </head>
 <body>
   <div class="boot-screen" id="boot-screen" aria-live="polite" aria-busy="true">
@@ -234,6 +234,29 @@
         <span class="due-strip-amount" id="due-strip-amount"></span>
         <button type="button" class="pay-btn" id="due-strip-pay">Paga</button>
       </div>
+    </div>
+
+    <div class="alerts-card" id="alerts-card" hidden>
+      <div class="alerts-head">
+        <strong>Avisos</strong>
+        <button type="button" class="btn secondary alerts-clear" id="alerts-clear">Limpar todos</button>
+      </div>
+      <ul class="alerts-list" id="alerts-list"></ul>
+    </div>
+
+    <div class="sheet-card budget-card" id="budget-card">
+      <div class="chart-header">
+        <h2>Limites do mês</h2>
+        <button type="button" class="btn secondary" id="budget-add">Definir limite</button>
+      </div>
+      <p class="muted budget-empty" id="budget-empty">Defina quanto quer gastar por categoria no mês. O app avisa quando chegar a 80% e quando passar.</p>
+      <form class="budget-form" id="budget-form" hidden>
+        <select id="budget-category" aria-label="Categoria"></select>
+        <input type="text" id="budget-amount" inputmode="decimal" placeholder="Limite, ex: 800" autocomplete="off" aria-label="Limite no mês">
+        <button type="submit" class="btn primary">Salvar</button>
+        <button type="button" class="btn secondary" id="budget-cancel">Cancelar</button>
+      </form>
+      <div class="budget-list" id="budget-list"></div>
     </div>
 
     <div class="filter-row">
@@ -1360,7 +1383,7 @@
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="password-policy.js?v=6887709a" defer></script>
-  <script src="script.js?v=e40850a1" defer></script>
+  <script src="script.js?v=cbff4de5" defer></script>
   <script src="theme.js"></script>
   <script src="pwa.js?v=dc7e2f75"></script>
 </body>
