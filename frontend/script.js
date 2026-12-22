@@ -6341,7 +6341,17 @@ async function loadIsland() {
 const phoneApp = window.BGAndroid || null;
 
 async function setupPhoneApp() {
-  if (!phoneApp) return;
+  const where = document.getElementById("phone-where");
+  if (!phoneApp) {
+    // diz onde a pessoa está: navegador/atalho do Chrome ou o app (que deveria ter o BGAndroid)
+    const insideApp = /BGFinanceApp\//.test(navigator.userAgent);
+    if (where) {
+      where.textContent = insideApp
+        ? "Você está no app, mas ele não conseguiu se ligar ao site. Feche o app de vez e abra de novo; se continuar, baixe o app de novo pelo botão acima."
+        : "Você está usando o BG Finance pelo navegador (ou pelo atalho do Chrome). Depois de instalar o app, abra pelo ícone novo: lá este botão some e aparece o card Compras no débito.";
+    }
+    return;
+  }
   document.getElementById("phone-app-card").hidden = false;
   document.getElementById("island-howto")?.setAttribute("hidden", "");
   document.getElementById("phone-download")?.setAttribute("hidden", "");

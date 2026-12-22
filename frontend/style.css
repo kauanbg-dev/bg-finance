@@ -4679,3 +4679,5 @@ html[data-theme="light"]{
 .phone-version{ margin-top: 8px; font-size: 12px; }
 .phone-download{ display: flex; justify-content: center; text-align: center; text-decoration: none; margin: 4px 0 10px; white-space: normal; }
 .phone-download[hidden]{ display: none; }
+.phone-where{ font-size: 13px; margin: 0 0 10px; }
+.phone-where:empty{ display: none; }
