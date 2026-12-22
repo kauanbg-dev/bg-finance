@@ -431,8 +431,7 @@ const GOOGLE_CLIENT_SECRET = String(process.env.GOOGLE_CLIENT_SECRET || '').trim
 const GOOGLE_READY = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
 const GOOGLE_STATE_COOKIE = 'bg_google_state';
 const GOOGLE_REDIRECT = `${APP_URL}/auth/google/callback`;
-// o login com Google começou no app Android (aberto no Chrome); no fim volta para o app
-const GOOGLE_APP_COOKIE = 'bg_google_app';
+// app Android do BG Finance: o login com Google dele é feito no Chrome e volta para o app
 const APP_PACKAGE = 'dev.bgfinance.app';
 
 function sameSecret(a, b) {
@@ -443,10 +442,9 @@ function sameSecret(a, b) {
 
 function startGoogle(req, res) {
   if (!GOOGLE_READY) return res.redirect('/login.html?google=off');
-  const state = crypto.randomBytes(24).toString('base64url');
+  // "app." no começo do state marca que o login começou no app Android (volta para ele no fim)
+  const state = `${req.query.app === '1' ? 'app.' : ''}${crypto.randomBytes(24).toString('base64url')}`;
   res.cookie(GOOGLE_STATE_COOKIE, state, { ...sessionCookie(), maxAge: 10 * 60 * 1000 });
-  if (req.query.app === '1') res.cookie(GOOGLE_APP_COOKIE, '1', { ...sessionCookie(), maxAge: 10 * 60 * 1000 });
-  else res.clearCookie(GOOGLE_APP_COOKIE, { ...sessionCookie(), maxAge: 0 });
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: GOOGLE_REDIRECT,
@@ -488,8 +486,7 @@ async function googleUser(sub, email, name) {
 }
 
 async function googleCallback(req, res) {
-  const fromApp = cookieValue(req, GOOGLE_APP_COOKIE) === '1';
-  res.clearCookie(GOOGLE_APP_COOKIE, { ...sessionCookie(), maxAge: 0 });
+  const fromApp = String(req.query.state || '').startsWith('app.');
   // vindo do app, o erro também volta para o app (a tela de login dele mostra a mensagem)
   const fail = (reason) => (fromApp
     ? backToApp(res, `error=${encodeURIComponent(reason)}`)
