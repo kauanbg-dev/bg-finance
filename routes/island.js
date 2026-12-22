@@ -145,4 +145,22 @@ router.post('/island/transactions', islandAuth, async (req, res) => {
   return res.status(201).json({ id });
 });
 
+// desfaz um lançamento que a própria ilha criou (ex.: compra no débito lançada sozinha e reconhecida errado).
+// Só apaga o que veio da ilha com esse client_id; nada mais da conta.
+router.delete('/island/transactions/:clientId', islandAuth, async (req, res) => {
+  const clientId = String(req.params.clientId || '').trim();
+  if (!/^[\w.-]{6,64}$/.test(clientId)) return res.status(400).json({ error: 'Dados invalidos' });
+
+  const found = await db.query(
+    'SELECT transaction_id FROM island_entries WHERE user_id = $1 AND client_id = $2',
+    [req.user.id, clientId]
+  );
+  const row = found.rows[0];
+  if (!row) return res.status(404).json({ error: 'Lançamento não encontrado' });
+
+  // apagar a transação apaga a linha de island_entries junto (ON DELETE CASCADE)
+  const result = await db.query('DELETE FROM transactions WHERE id = $1 AND user_id = $2', [row.transaction_id, req.user.id]);
+  return res.json({ deleted: result.rowCount });
+});
+
 module.exports = router;
