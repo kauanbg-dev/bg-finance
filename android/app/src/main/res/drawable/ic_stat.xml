@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- ícone pequeno da notificação (o Android pinta de uma cor só): moeda com check -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2A10,10 0,1 0,22 12,10 10,0 0,0 12,2ZM10.6,16.2L6.8,12.4 8.2,11 10.6,13.4 15.8,8.2 17.2,9.6Z"/>
-</vector>

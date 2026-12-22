@@ -975,7 +975,6 @@ function previewApi(method, url, body) {
   if (url === "/telegram/link" && method === "POST") {
     return { code: "DEMO42", username: "bgfinance_bot", expires_in: 900 };
   }
-  if (url === "/app/token" && method === "POST") return { token: "bgi_demo_app" };
   // conta demo: limites e avisos de exemplo
   if (url === "/budgets") return previewBudgets;
   if (url.startsWith("/budgets/") && method === "PUT") {
@@ -6498,72 +6497,8 @@ async function loadIsland() {
     const data = await api("GET", "/island/token");
     paintIsland(Boolean(data?.active), data?.last_used_at);
   } catch (err) {
-    status.textContent = friendlyError(err, "Não foi possível carregar a chave do celular agora.");
+    status.textContent = friendlyError(err, "Não foi possível carregar a ilha agora.");
   }
-}
-
-/* ---------- app Android do BG Finance (só existe dentro do APK: window.BGAndroid) ---------- */
-
-const phoneApp = window.BGAndroid || null;
-
-async function setupPhoneApp() {
-  const where = document.getElementById("phone-where");
-  if (!phoneApp) {
-    // diz onde a pessoa está: navegador/atalho do Chrome ou o app (que deveria ter o BGAndroid)
-    const insideApp = /BGFinanceApp\//.test(navigator.userAgent);
-    if (where) {
-      where.textContent = insideApp
-        ? "Você está no app, mas ele não conseguiu se ligar ao site. Feche o app de vez e abra de novo; se continuar, baixe o app de novo pelo botão acima."
-        : "Você está usando o BG Finance pelo navegador (ou pelo atalho do Chrome). Depois de instalar o app, abra pelo ícone novo: lá este botão some e aparece o card Compras no débito.";
-    }
-    return;
-  }
-  if (where) where.textContent = "Você está no app do BG Finance.";
-  document.getElementById("phone-app-card").hidden = false;
-  document.getElementById("island-howto")?.setAttribute("hidden", "");
-  document.getElementById("phone-download")?.setAttribute("hidden", "");
-  // o app guarda a própria chave; pede uma quando ainda não tem (ou quando a antiga foi revogada)
-  if (!phoneApp.hasKey()) {
-    try {
-      const data = await api("POST", "/app/token");
-      if (data?.token) phoneApp.setKey(data.token);
-    } catch {
-      /* tenta de novo na próxima vez que abrir */
-    }
-  }
-  paintPhoneApp();
-}
-
-function paintPhoneApp() {
-  if (!phoneApp) return;
-  const access = phoneApp.notificationAccess();
-  const on = phoneApp.autoDebit();
-  const battery = phoneApp.batteryFree();
-  const toggle = document.getElementById("phone-auto");
-  toggle.checked = on;
-  const status = document.getElementById("phone-status");
-  status.textContent = !phoneApp.hasKey()
-    ? "Conectando ao BG Finance…"
-    : !access
-      ? "Falta liberar o acesso às notificações."
-      : on
-        ? "Ligado: compras no débito entram sozinhas."
-        : "Desligado.";
-  document.getElementById("phone-access").hidden = access;
-  document.getElementById("phone-battery").hidden = battery || !access;
-  document.getElementById("phone-version").textContent = `App ${phoneApp.version()}`;
-}
-
-function bindPhoneApp() {
-  if (!phoneApp) return;
-  window.onAndroidResume = () => paintPhoneApp();
-  document.getElementById("phone-access")?.addEventListener("click", () => phoneApp.openNotificationAccess());
-  document.getElementById("phone-battery")?.addEventListener("click", () => phoneApp.openBattery());
-  document.getElementById("phone-auto")?.addEventListener("change", (event) => {
-    phoneApp.setAutoDebit(event.target.checked);
-    paintPhoneApp();
-    toast(event.target.checked ? "Lançamento automático ligado" : "Lançamento automático desligado");
-  });
 }
 
 function bindIsland() {
@@ -7914,9 +7849,7 @@ window.addEventListener("pageshow", (event) => {
   bindCards();
   bindTelegram();
   bindIsland();
-  bindPhoneApp();
   bindBudgets();
-  setupPhoneApp().catch(() => {});
   bindAdvisor();
   bindIncomes();
   bindOnboard();
