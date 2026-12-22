@@ -6352,6 +6352,7 @@ async function setupPhoneApp() {
     }
     return;
   }
+  if (where) where.textContent = "Você está no app do BG Finance.";
   document.getElementById("phone-app-card").hidden = false;
   document.getElementById("island-howto")?.setAttribute("hidden", "");
   document.getElementById("phone-download")?.setAttribute("hidden", "");
@@ -7748,6 +7749,7 @@ window.addEventListener("pageshow", (event) => {
   bindTelegram();
   bindIsland();
   bindPhoneApp();
+  setupPhoneApp().catch(() => {});
   bindAdvisor();
   bindIncomes();
   bindOnboard();
@@ -7771,7 +7773,6 @@ window.addEventListener("pageshow", (event) => {
     toast(err.message || "Não foi possível carregar o painel", "error");
   }
   revealApp();
-  setupPhoneApp();
   await maybeOnboard();
 })();
 
