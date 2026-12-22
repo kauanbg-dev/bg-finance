@@ -45,7 +45,7 @@ async function islandAuth(req, res, next) {
 router.get('/island/token', auth, async (req, res) => {
   const result = await db.query(
     `SELECT created_at, last_used_at FROM api_tokens
-     WHERE user_id = $1 AND revoked_at IS NULL
+     WHERE user_id = $1 AND label = 'ilha' AND revoked_at IS NULL
      ORDER BY created_at DESC LIMIT 1`,
     [req.user.id]
   );
@@ -53,24 +53,38 @@ router.get('/island/token', auth, async (req, res) => {
   return res.json({ active: Boolean(row), created_at: row?.created_at || null, last_used_at: row?.last_used_at || null });
 });
 
-router.post('/island/token', auth, async (req, res) => {
+// cada tipo de chave tem a sua: 'ilha' (ilha e MacroDroid, gerada em Ajustes) e 'app' (app Android do BG Finance,
+// criada sozinha pelo app). Gerar uma nova só desliga a anterior do mesmo tipo.
+async function newToken(userId, label) {
   const recent = await db.query(
     `SELECT COUNT(*)::int AS total FROM api_tokens
      WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 hour'`,
-    [req.user.id]
+    [userId]
   );
-  if (recent.rows[0].total >= 8) return res.status(429).json({ error: 'Muitas chaves agora. Tenta de novo em uma hora' });
-
-  // só existe uma chave ativa por vez: gerar outra invalida a anterior
-  await db.query('UPDATE api_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [req.user.id]);
+  if (recent.rows[0].total >= 8) return null;
+  await db.query('UPDATE api_tokens SET revoked_at = NOW() WHERE user_id = $1 AND label = $2 AND revoked_at IS NULL', [userId, label]);
   const token = `bgi_${crypto.randomBytes(24).toString('base64url')}`;
-  await db.query('INSERT INTO api_tokens (user_id, token_hash) VALUES ($1, $2)', [req.user.id, hashToken(token)]);
+  await db.query('INSERT INTO api_tokens (user_id, token_hash, label) VALUES ($1, $2, $3)', [userId, hashToken(token), label]);
+  return token;
+}
+const TOO_MANY_KEYS = { error: 'Muitas chaves agora. Tenta de novo em uma hora' };
+
+router.post('/island/token', auth, async (req, res) => {
+  const token = await newToken(req.user.id, 'ilha');
+  if (!token) return res.status(429).json(TOO_MANY_KEYS);
   return res.status(201).json({ token });
 });
 
 router.delete('/island/token', auth, async (req, res) => {
-  await db.query('UPDATE api_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [req.user.id]);
+  await db.query(`UPDATE api_tokens SET revoked_at = NOW() WHERE user_id = $1 AND label = 'ilha' AND revoked_at IS NULL`, [req.user.id]);
   return res.json({ active: false });
+});
+
+// app Android do BG Finance: o próprio app pede a chave (o usuário já está logado dentro dele)
+router.post('/app/token', auth, async (req, res) => {
+  const token = await newToken(req.user.id, 'app');
+  if (!token) return res.status(429).json(TOO_MANY_KEYS);
+  return res.status(201).json({ token });
 });
 
 // ---- usado pela ilha (chave no cabeçalho Authorization) ----

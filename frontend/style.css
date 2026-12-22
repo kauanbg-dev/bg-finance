@@ -4672,3 +4672,10 @@ html[data-theme="light"]{
   border-radius: 0;
   background: none;
 }
+
+/* card do app Android: chave liga/desliga */
+.phone-switch{ display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; font-weight: 600; cursor: pointer; }
+.phone-switch input{ width: 20px; height: 20px; accent-color: var(--accent, #3b82f6); }
+.phone-version{ margin-top: 8px; font-size: 12px; }
+.phone-download{ display: flex; justify-content: center; text-align: center; text-decoration: none; margin: 4px 0 10px; white-space: normal; }
+.phone-download[hidden]{ display: none; }
