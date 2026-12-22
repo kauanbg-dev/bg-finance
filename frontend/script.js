@@ -969,6 +969,11 @@ function previewApi(method, url, body) {
   if (url === "/telegram/link" && method === "POST") {
     return { code: "DEMO42", username: "bgfinance_bot", expires_in: 900 };
   }
+  if (url === "/island/token") {
+    // conta demo: chave de mentira, só para ver o card funcionando
+    if (method === "POST") return { token: "bgi_demo_chave_de_exemplo_nao_funciona" };
+    return { active: false, created_at: null, last_used_at: null };
+  }
   if (url === "/me") {
     if (method === "DELETE") return { deleted: true };
     if (method === "PUT") {
@@ -6326,7 +6331,7 @@ async function loadIsland() {
     const data = await api("GET", "/island/token");
     paintIsland(Boolean(data?.active), data?.last_used_at);
   } catch (err) {
-    status.textContent = friendlyError(err, "Não foi possível carregar a ilha agora.");
+    status.textContent = friendlyError(err, "Não foi possível carregar a chave do celular agora.");
   }
 }
 

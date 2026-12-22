@@ -6,6 +6,7 @@ const db = require('../database');
 const { LIMITS, cleanLabel, findCategoryId, parseDate, roundMoney, validTransaction } = require('../server/helpers');
 const { stampPosition } = require('../server/ordering');
 const { auth, clientIp, rateLimited, tooMany } = require('../server/session');
+const { parseBank, guessCategory } = require('../server/bank-parser');
 
 const router = express.Router();
 const TOKEN_RE = /^Bearer\s+(bgi_[A-Za-z0-9_-]{20,80})$/;
@@ -161,6 +162,57 @@ router.delete('/island/transactions/:clientId', islandAuth, async (req, res) => 
   // apagar a transação apaga a linha de island_entries junto (ON DELETE CASCADE)
   const result = await db.query('DELETE FROM transactions WHERE id = $1 AND user_id = $2', [row.transaction_id, req.user.id]);
   return res.json({ deleted: result.rowCount });
+});
+
+// ---- MacroDroid (ou outro app de automação) manda a notificação do banco ----
+// Corpo: title e text da notificação (formulário ou JSON). Só compra no débito vira lançamento;
+// o resto é respondido com launched:false e nada é guardado.
+const MACRO_TEXT = /\[(?:notification|not_|app_name|nt_)[^\]]*\]/i;
+
+router.post('/phone/notification', express.urlencoded({ extended: false, limit: '20kb' }), islandAuth, async (req, res) => {
+  const title = String(req.body?.title || '').slice(0, 300);
+  const text = String(req.body?.text || '').slice(0, 2000);
+  if (!title && !text) return res.status(400).json({ error: 'Mande title e text da notificação' });
+  if (MACRO_TEXT.test(title + text)) {
+    return res.status(400).json({ error: 'O MacroDroid mandou o nome da variável, não o texto. Use o botão "..." para inserir o título e o texto da notificação.' });
+  }
+
+  const found = parseBank(title, text);
+  if (!found) return res.json({ launched: false, reason: 'Não parece uma compra' });
+  if (!found.debit) return res.json({ launched: false, reason: 'Não é compra no débito' });
+
+  // o mesmo aviso chegando de novo em até 10 minutos (o banco reposta) não lança em dobro
+  const hash = crypto.createHash('sha256').update(`${req.user.id}|${title}|${text}`).digest('hex').slice(0, 24);
+  const dup = await db.query(
+    `SELECT transaction_id FROM island_entries
+     WHERE user_id = $1 AND client_id LIKE $2 AND created_at > NOW() - INTERVAL '10 minutes'`,
+    [req.user.id, `n-${hash}-%`]
+  );
+  if (dup.rows[0]) return res.json({ launched: false, duplicate: true, id: dup.rows[0].transaction_id, reason: 'Já lançado' });
+
+  const category = guessCategory(found.description);
+  const categoryId = await findCategoryId(req.user.id, 'expense', { category });
+  const description = cleanLabel(found.description, LIMITS.description) || 'Compra no débito';
+  const amount = roundMoney(found.amount);
+  if (!validTransaction(description, amount, 'expense')) return res.json({ launched: false, reason: 'Valor inválido' });
+
+  const result = await db.query(
+    `INSERT INTO transactions (description, amount, type, user_id, category_id)
+     VALUES ($1, $2, 'expense', $3, $4) RETURNING id`,
+    [description, amount, req.user.id, categoryId]
+  );
+  const id = result.rows[0].id;
+  await stampPosition(db, id);
+  const clientId = `n-${hash}-${Date.now().toString(36)}`;
+  await db.query(
+    'INSERT INTO island_entries (user_id, client_id, transaction_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+    [req.user.id, clientId, id]
+  );
+  const money = amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return res.status(201).json({
+    launched: true, id, client_id: clientId, amount, description, category,
+    message: `Lançado no BG Finance: ${money} em ${description} (${category})`,
+  });
 });
 
 module.exports = router;
