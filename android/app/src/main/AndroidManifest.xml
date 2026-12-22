@@ -12,6 +12,13 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- volta do login com Google feito no Chrome -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="bgfinance" android:host="login"/>
+            </intent-filter>
         </activity>
 
         <!-- lê as notificações dos bancos (só depois que você dá o "Acesso às notificações") -->

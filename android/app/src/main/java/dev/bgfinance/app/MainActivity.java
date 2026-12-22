@@ -40,9 +40,14 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
+                if (HOST.equals(u.getHost()) && "/auth/google".equals(u.getPath())) {
+                    // o Google não deixa logar dentro do app: abre no Chrome e volta com bgfinance://login
+                    openOutside(Uri.parse(Api.BASE + "/auth/google?app=1"));
+                    return true;
+                }
                 if (HOST.equals(u.getHost())) return false;
                 // link de fora (Telegram, e-mail, GitHub...): abre no app certo
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+                openOutside(u);
                 return true;
             }
         });
@@ -62,12 +67,36 @@ public class MainActivity extends Activity {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
             }
         });
-        if (saved != null) web.restoreState(saved);
-        else web.loadUrl(Api.BASE + "/");
+        if (!openLogin(getIntent())) {
+            if (saved != null) web.restoreState(saved);
+            else web.loadUrl(Api.BASE + "/");
+        }
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openLogin(intent);
+    }
+
+    /** Volta do login com Google no Chrome (bgfinance://login?code=... ou ?error=...). */
+    boolean openLogin(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data == null || !"bgfinance".equals(data.getScheme()) || !"login".equals(data.getHost())) return false;
+        intent.setData(null);
+        String code = data.getQueryParameter("code");
+        String error = data.getQueryParameter("error");
+        if (code != null && code.matches("[\\w-]{30,60}")) web.loadUrl(Api.BASE + "/auth/app-login?code=" + code);
+        else web.loadUrl(Api.BASE + "/login.html?google=" + (error != null && error.matches("[a-z]{1,20}") ? error : "erro"));
+        return true;
+    }
+
+    void openOutside(Uri u) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
     }
 
     @Override protected void onActivityResult(int req, int result, Intent data) {

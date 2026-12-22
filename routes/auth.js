@@ -431,6 +431,9 @@ const GOOGLE_CLIENT_SECRET = String(process.env.GOOGLE_CLIENT_SECRET || '').trim
 const GOOGLE_READY = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
 const GOOGLE_STATE_COOKIE = 'bg_google_state';
 const GOOGLE_REDIRECT = `${APP_URL}/auth/google/callback`;
+// o login com Google começou no app Android (aberto no Chrome); no fim volta para o app
+const GOOGLE_APP_COOKIE = 'bg_google_app';
+const APP_PACKAGE = 'dev.bgfinance.app';
 
 function sameSecret(a, b) {
   const left = Buffer.from(String(a || ''));
@@ -442,6 +445,8 @@ function startGoogle(req, res) {
   if (!GOOGLE_READY) return res.redirect('/login.html?google=off');
   const state = crypto.randomBytes(24).toString('base64url');
   res.cookie(GOOGLE_STATE_COOKIE, state, { ...sessionCookie(), maxAge: 10 * 60 * 1000 });
+  if (req.query.app === '1') res.cookie(GOOGLE_APP_COOKIE, '1', { ...sessionCookie(), maxAge: 10 * 60 * 1000 });
+  else res.clearCookie(GOOGLE_APP_COOKIE, { ...sessionCookie(), maxAge: 0 });
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: GOOGLE_REDIRECT,
@@ -483,7 +488,12 @@ async function googleUser(sub, email, name) {
 }
 
 async function googleCallback(req, res) {
-  const fail = (reason) => res.redirect(`/login.html?google=${reason}`);
+  const fromApp = cookieValue(req, GOOGLE_APP_COOKIE) === '1';
+  res.clearCookie(GOOGLE_APP_COOKIE, { ...sessionCookie(), maxAge: 0 });
+  // vindo do app, o erro também volta para o app (a tela de login dele mostra a mensagem)
+  const fail = (reason) => (fromApp
+    ? backToApp(res, `error=${encodeURIComponent(reason)}`)
+    : res.redirect(`/login.html?google=${reason}`));
   const expected = cookieValue(req, GOOGLE_STATE_COOKIE);
   res.clearCookie(GOOGLE_STATE_COOKIE, { ...sessionCookie(), maxAge: 0 });
 
@@ -525,12 +535,55 @@ async function googleCallback(req, res) {
     if (!email || !verified) return fail('email');
 
     const user = await googleUser(String(profile.sub), email, String(profile.name || '').trim().slice(0, LIMITS.userName));
+    if (fromApp) {
+      // não loga no Chrome: gera um código de uso único que o app troca pela sessão em /auth/app-login
+      const code = crypto.randomBytes(32).toString('base64url');
+      const hash = crypto.createHash('sha256').update(code).digest('hex');
+      await db.query('DELETE FROM app_login_codes WHERE created_at < NOW() - INTERVAL \'1 hour\'');
+      await db.query('INSERT INTO app_login_codes (code_hash, user_id) VALUES ($1, $2)', [hash, user.id]);
+      return backToApp(res, `code=${code}`);
+    }
     finishLogin(req, res, user, 'google');
     return res.redirect('/');
   } catch (err) {
     console.error('Erro no login com Google:', err);
     return fail('erro');
   }
+}
+
+// página do Chrome que devolve para o app (intent só abre o app do BG Finance, nenhum outro)
+function backToApp(res, query) {
+  const link = `intent://login?${query}#Intent;scheme=bgfinance;package=${APP_PACKAGE};end`;
+  const safe = escapeHtml(link);
+  res.set('Cache-Control', 'no-store');
+  return res.type('html').send(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=${safe}">
+<title>Voltando para o BG Finance</title></head>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;text-align:center">
+<main style="padding:24px;max-width:360px"><h1 style="font-size:20px">Pronto!</h1>
+<p style="color:#94a3b8">Toque no botão para voltar ao app do BG Finance.</p>
+<a href="${safe}" style="display:block;margin-top:18px;padding:14px;border-radius:14px;background:#3b82f6;color:#fff;font-weight:700;text-decoration:none">Voltar para o app</a>
+</main></body></html>`);
+}
+
+// o app abre isso na própria janela com o código que veio do Chrome: vale uma vez, por 2 minutos
+async function appLogin(req, res) {
+  const code = String(req.query.code || '');
+  if (!/^[\w-]{30,60}$/.test(code)) return res.redirect('/login.html?google=erro');
+  if (rateLimited(`app-login:${clientIp(req)}`, 20, 15 * 60 * 1000)) return res.redirect('/login.html?google=erro');
+  const hash = crypto.createHash('sha256').update(code).digest('hex');
+  const used = await db.query(
+    `UPDATE app_login_codes SET used_at = NOW()
+     WHERE code_hash = $1 AND used_at IS NULL AND created_at > NOW() - INTERVAL '2 minutes'
+     RETURNING user_id`,
+    [hash]
+  );
+  const userId = used.rows[0]?.user_id;
+  if (!userId) return res.redirect('/login.html?google=expirado');
+  const found = await db.query('SELECT id, name, email, token_version, telegram_chat_id FROM users WHERE id = $1', [userId]);
+  if (!found.rows[0]) return res.redirect('/login.html?google=erro');
+  finishLogin(req, res, found.rows[0], 'google');
+  return res.redirect('/');
 }
 
 router.post('/auth/register', register);
@@ -545,6 +598,7 @@ router.get('/auth/email-change', confirmEmailChange);
 router.get('/auth/providers', (req, res) => res.json({ google: GOOGLE_READY }));
 router.get('/auth/google', startGoogle);
 router.get('/auth/google/callback', googleCallback);
+router.get('/auth/app-login', appLogin);
 // sobe o token_version: derruba esse token e os dos outros aparelhos também (não tem sessão por aparelho)
 router.post('/auth/logout', async (req, res) => {
   const header = req.headers.authorization;

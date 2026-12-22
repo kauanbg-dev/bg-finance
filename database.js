@@ -245,6 +245,17 @@ async function initDatabase() {
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS api_tokens_user_idx ON api_tokens (user_id)`);
 
+  // login com Google no app Android: o Google não deixa logar dentro do app, então o login é feito no Chrome
+  // e volta para o app com um código que vale uma vez só, por 2 minutos (só o hash fica aqui)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_login_codes (
+      code_hash CHAR(64) PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      used_at TIMESTAMPTZ
+    );
+  `);
+
   // evita lançamento em dobro quando a ilha reenvia depois de uma falha de rede
   await pool.query(`
     CREATE TABLE IF NOT EXISTS island_entries (

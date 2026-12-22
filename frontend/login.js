@@ -49,6 +49,8 @@ const GOOGLE_ERRORS = {
   erro: "Não foi possível entrar com o Google. Tente de novo.",
   email: "Sua conta Google não tem um e-mail confirmado. Use outra conta ou entre com e-mail e senha.",
   off: "O login com Google ainda não está disponível. Entre com e-mail e senha.",
+  cancelado: "Login com Google cancelado.",
+  expirado: "O login com Google demorou demais para voltar ao app. Tente de novo.",
 };
 if (GOOGLE_ERRORS[params.get("google")]) setMsg(msg, GOOGLE_ERRORS[params.get("google")]);
 
