@@ -2718,7 +2718,7 @@ function renderCards(rows, income, expense) {
     incomeHint.className = expenseHint.className = "card-hint";
   }
   if (filters.month) {
-    totalHint.textContent = `${net >= 0 ? "+" : "−"}${money(Math.abs(net))} no mês selecionado`;
+    totalHint.textContent = `${net >= 0 ? "Sobrou" : "Faltou"} ${money(Math.abs(net))}`;
     totalHint.className = `card-hint ${net >= 0 ? "good" : "bad"}`;
   } else {
     totalHint.textContent = total >= 0 ? "Você está no positivo" : "Gastos acima das receitas";
@@ -2824,7 +2824,7 @@ function chartDefaults() {
   Chart.defaults.animation = false;
   Chart.defaults.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   Chart.defaults.plugins.legend.display = false;
-  Chart.defaults.plugins.tooltip.backgroundColor = "#0f172a";
+  Chart.defaults.plugins.tooltip.backgroundColor = "#141a21";
   Chart.defaults.plugins.tooltip.titleColor = "#f8fafc";
   Chart.defaults.plugins.tooltip.bodyColor = "#e5e7eb";
   Chart.defaults.plugins.tooltip.borderColor = "rgba(255,255,255,.12)";
@@ -2949,9 +2949,9 @@ function updateCharts(rows, income, expense) {
           type: "line",
           label: "Saldo acumulado",
           data: saldo,
-          borderColor: "#60a5fa",
-          backgroundColor: "rgba(96,165,250,.15)",
-          pointBackgroundColor: "#60a5fa",
+          borderColor: "#d9ad63",
+          backgroundColor: "rgba(217,173,99,.15)",
+          pointBackgroundColor: "#d9ad63",
           pointRadius: 3,
           tension: 0.35,
           yAxisID: "y1",
@@ -3027,7 +3027,7 @@ function updateCharts(rows, income, expense) {
     type: "doughnut",
     data: {
       labels: mixLabels,
-      datasets: [{ data: mixData, backgroundColor: mixColors, borderColor: getComputedStyle(document.documentElement).getPropertyValue("--bg1").trim() || "#0f172a", borderWidth: 3, hoverOffset: 6 }],
+      datasets: [{ data: mixData, backgroundColor: mixColors, borderColor: getComputedStyle(document.documentElement).getPropertyValue("--bg1").trim() || "#141a21", borderWidth: 3, hoverOffset: 6 }],
     },
     options: {
       responsive: true,
@@ -3075,7 +3075,7 @@ function updateCharts(rows, income, expense) {
         {
           label: "Saldo do dia",
           data: days.map((d) => byDay.get(d).income - byDay.get(d).expense),
-          borderColor: "#60a5fa",
+          borderColor: "#d9ad63",
           borderDash: [6, 4],
           pointRadius: 0,
           tension: 0.35,
@@ -3176,6 +3176,7 @@ function renderDashboard() {
   renderPivot(rows);
   renderBudgets();
   renderRetroStrip();
+  renderHero();
 }
 
 // retrospectiva do ano: o convite só aparece em dezembro e janeiro, e com gastos suficientes
@@ -3538,6 +3539,7 @@ async function loadIncomes({ ask = true } = {}) {
     incomes = [];
   }
   renderSalaryCard();
+  renderHero();
   if (ask) setTimeout(() => askDueSalaries(), 450);
 }
 
@@ -4827,64 +4829,164 @@ function fillDebtGroup(id, items, bucket) {
   if (sum) sum.textContent = ordered.length ? money(sumDebts(ordered)) : "";
 }
 
-let dueStripItem = null;
-
 function dueWhen(day) {
-  return dueMeta(day) || { text: formatDate(day), tone: "" };
+  return dueMeta(day) || { text: `Vence em ${formatDate(day)}`, tone: "" };
 }
 
-function nextDueItem() {
+function openDues() {
   const items = [];
   debts.forEach((debt) => {
-    if (debt.paid_at) return;
     const day = debtDay(debt);
-    if (!day) return;
-    items.push({ kind: "debt", day, name: debt.name, amount: debt.amount, ref: debt, label: "Dívida" });
+    if (debt.paid_at || !day) return;
+    items.push({ kind: "debt", day, name: debt.name, amount: Number(debt.amount) || 0, ref: debt, label: "Dívida" });
   });
   subscriptions.forEach((sub) => {
-    if (sub.active === false) return;
     const day = subDay(sub);
-    if (!day) return;
-    items.push({ kind: "sub", day, name: sub.name, amount: sub.amount, ref: sub, label: "Assinatura" });
+    if (sub.active === false || !day) return;
+    // assinatura no cartão já vem dentro da fatura
+    items.push({ kind: "sub", day, name: sub.name, amount: Number(sub.amount) || 0, ref: sub, label: "Assinatura", onCard: sub.pay_with === "card" });
   });
-  items.sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name, "pt-BR"));
-  return items[0] || null;
+  return items.sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+function monthEnd(iso) {
+  const [y, m] = iso.split("-").map(Number);
+  return `${iso.slice(0, 8)}${pad(new Date(y, m, 0).getDate())}`;
+}
+
+function dueRow(item) {
+  const when = dueWhen(item.day);
+  const row = document.createElement("div");
+  row.className = `due-row${when.tone ? ` is-${when.tone}` : ""}`;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "due-strip-open";
+  open.setAttribute("aria-label", `Abrir ${item.label.toLowerCase()} ${item.name}`);
+  const name = document.createElement("span");
+  name.className = "due-strip-name";
+  name.textContent = item.name;
+  const text = document.createElement("span");
+  text.className = "due-strip-when";
+  text.textContent = item.onCard ? `${when.text}, no cartão` : when.text;
+  open.append(name, text);
+  open.addEventListener("click", () => showView(item.kind === "debt" ? "debts" : "subs"));
+  const amount = document.createElement("span");
+  amount.className = "due-strip-amount";
+  amount.textContent = money(item.amount);
+  const pay = document.createElement("button");
+  pay.type = "button";
+  pay.className = "pay-btn";
+  pay.textContent = "Paga";
+  pay.setAttribute("aria-label", `Marcar ${item.name} como paga`);
+  pay.addEventListener("click", async () => {
+    pay.disabled = true;
+    try {
+      if (item.kind === "debt") await setDebtPaid(item.ref, true);
+      else await registerSubPayment(item.ref);
+    } finally {
+      pay.disabled = false;
+    }
+  });
+  row.append(open, amount, pay);
+  return row;
 }
 
 function renderDueStrip() {
-  const strip = document.getElementById("due-strip");
-  if (!strip) return;
-  const item = nextDueItem();
-  dueStripItem = item;
-  if (!item) {
-    strip.hidden = true;
-    return;
-  }
-  const when = dueWhen(item.day);
-  strip.hidden = false;
-  strip.classList.toggle("is-bad", when.tone === "bad");
-  strip.classList.toggle("is-warn", when.tone === "warn");
-  const whenEl = document.getElementById("due-strip-when");
-  const nameEl = document.getElementById("due-strip-name");
-  const amountEl = document.getElementById("due-strip-amount");
-  if (whenEl) whenEl.textContent = when.text;
-  if (nameEl) nameEl.textContent = item.name;
-  if (amountEl) amountEl.textContent = money(item.amount);
-  const open = document.getElementById("due-strip-open");
-  if (open) open.setAttribute("aria-label", `Abrir ${item.label.toLowerCase()} ${item.name}`);
+  const box = document.getElementById("due-strip");
+  if (!box) return;
+  const end = monthEnd(today());
+  const all = openDues();
+  const near = all.filter((item) => item.day <= end);
+  const shown = (near.length ? near : all).slice(0, 3);
+  box.hidden = !shown.length;
+  document.getElementById("dues-list").replaceChildren(...shown.map(dueRow));
+  const rest = near.length - shown.length;
+  const more = document.getElementById("dues-all");
+  more.hidden = rest <= 0;
+  more.textContent = `Mais ${rest} neste mês`;
+  more.onclick = () => showView(near.slice(3).some((item) => item.kind === "debt") ? "debts" : "subs");
+  renderHero();
 }
 
-document.getElementById("due-strip-open")?.addEventListener("click", () => {
-  if (!dueStripItem) return;
-  showView(dueStripItem.kind === "debt" ? "debts" : "subs");
-});
+// saldo de hoje menos o que ainda vence até o fim do mês
+function renderHero() {
+  const hero = document.getElementById("hero");
+  if (!hero) return;
+  const now = today();
+  const end = monthEnd(now);
+  const month = now.slice(0, 7);
+  const last = Number(end.slice(8));
+  const day = Number(now.slice(8));
+  const balance = accountBalance();
+  const dues = openDues().filter((item) => item.day <= end && !item.onCard);
+  const owed = dues.reduce((sum, item) => sum + item.amount, 0);
+  const free = balance - owed;
+  const left = last - day + 1;
+  const short = free < -0.004;
+  const until = formatDate(end).slice(0, 5);
 
-document.getElementById("due-strip-pay")?.addEventListener("click", async () => {
-  const item = dueStripItem;
-  if (!item) return;
-  if (item.kind === "debt") await setDebtPaid(item.ref, true);
-  else await registerSubPayment(item.ref);
-});
+  hero.classList.toggle("is-short", short);
+  document.getElementById("hero-label").textContent = short ? `Vai faltar até ${until}` : `Livre até ${until}`;
+  const freeEl = document.getElementById("hero-free");
+  freeEl.textContent = money(Math.abs(free));
+  freeEl.classList.toggle("is-long", freeEl.textContent.length > 13);
+  const perDay = document.getElementById("hero-day");
+  if (!allTransactions.length && !dues.length) perDay.textContent = "Lance o que você já tem na conta para ver quanto dá para gastar.";
+  else if (short) perDay.textContent = "As contas do mês passam do que você tem na conta.";
+  else {
+    const strong = document.createElement("b");
+    strong.textContent = `${money(free / left)} por dia`;
+    perDay.replaceChildren("Já descontando as contas do mês. Dá ", strong, left === 1 ? ", só hoje." : `, por ${left} dias.`);
+  }
+  document.getElementById("hero-dues").textContent = money(owed);
+  document.getElementById("hero-dues-label").textContent = dues.length === 1 ? `1 conta até ${until}` : `${dues.length || "Sem"} contas até ${until}`;
+  const waiting = incomes.filter((item) => item.active !== false && item.next_date && String(item.next_date).slice(0, 10) <= end);
+  const note = document.getElementById("hero-note");
+  note.hidden = !waiting.length;
+  note.textContent = waiting.length ? `Sem contar ${money(waiting.reduce((sum, item) => sum + Number(item.amount), 0))} de ${waiting.length === 1 ? waiting[0].name : "salários"} que ainda não caiu na conta.` : "";
+
+  const perDayNet = new Array(last + 2).fill(0);
+  let after = 0;
+  allTransactions.forEach((t) => {
+    const at = txDate(t);
+    const value = t.type === "income" ? Number(t.amount) : -Number(t.amount);
+    if (at > end) after += value;
+    else if (at.startsWith(month)) perDayNet[Number(at.slice(8))] += value;
+  });
+  const known = new Array(last + 1).fill(0);
+  known[last] = balance - after;
+  for (let d = last - 1; d >= 0; d -= 1) known[d] = known[d + 1] - perDayNet[d + 1];
+  const past = [];
+  for (let d = 1; d <= day; d += 1) past.push([d, known[d]]);
+  const next = [[day, known[day]]];
+  for (let d = Math.min(day + 1, last); d <= last; d += 1) {
+    const limit = `${month}-${pad(d)}`;
+    next.push([d, known[d] - dues.reduce((sum, item) => sum + (item.day <= limit ? item.amount : 0), 0)]);
+  }
+  const values = [...past, ...next].map((point) => point[1]);
+  const low = Math.min(...values);
+  const span = Math.max(...values) - low || 1;
+  const x = (d) => ((d - 1) / (last - 1)) * 100;
+  const y = (v) => 92 - ((v - low) / span) * 84;
+  const line = (points) => points.map(([d, v], i) => `${i ? "L" : "M"}${x(d).toFixed(2)} ${y(v).toFixed(2)}`).join("");
+  const chart = document.getElementById("hero-chart");
+  const pastLine = line(past);
+  chart.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="${pastLine}L${x(day).toFixed(2)} 100L0 100Z"/><path class="next" d="${line(next)}"/><path class="past" d="${pastLine}"/></svg><i style="left:${x(day)}%;top:${y(known[day])}%"></i>`;
+  chart.setAttribute("aria-label", `Saldo em ${formatDate(now)}: ${money(known[day])}. Previsto para ${formatDate(end)}: ${money(next[next.length - 1][1])}.`);
+  const axis = document.getElementById("hero-axis");
+  const labels = [];
+  const tag = (text, left) => {
+    const el = document.createElement("span");
+    el.textContent = text;
+    if (left != null) el.style.cssText = `left:${left}%;transform:translateX(-50%)`;
+    labels.push(el);
+  };
+  if (day > 4) tag("dia 1");
+  if (day === 1) tag("hoje");
+  else if (day < last - 3) tag("hoje", Math.max(6, x(day)));
+  tag(day >= last - 3 && day < last ? `hoje, até dia ${last}` : day === last ? "hoje" : `dia ${last}`);
+  axis.replaceChildren(...labels);
+}
 
 function renderDebts() {
   const groups = { late: [], soon: [], next: [], later: [], paid: [] };
@@ -6205,7 +6307,7 @@ function fitAdvisor() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
     const light = root.dataset.theme === "light";
-    const color = on ? (light ? "#008069" : "#1f2c34") : (light ? "#f3f6fb" : "#0f172a");
+    const color = on ? (light ? "#008069" : "#1f2c34") : (light ? "#eef3f2" : "#141a21");
     if (meta.getAttribute("content") !== color) meta.setAttribute("content", color);
   }
   if (!on) {

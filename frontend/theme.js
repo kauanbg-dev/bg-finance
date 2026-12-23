@@ -7,7 +7,7 @@
     root.dataset.theme = theme;
     localStorage.setItem("bg-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "light" ? "#f3f6fb" : "#0f172a");
+    if (meta) meta.setAttribute("content", theme === "light" ? "#eef3f2" : "#141a21");
     document.dispatchEvent(new CustomEvent("bg-theme", { detail: theme }));
   }
 
