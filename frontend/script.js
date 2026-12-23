@@ -3175,6 +3175,18 @@ function renderDashboard() {
   if (chartsFoldOpen()) updateCharts(rows, income, expense);
   renderPivot(rows);
   renderBudgets();
+  renderRetroStrip();
+}
+
+// retrospectiva do ano: o convite só aparece em dezembro e janeiro, e com gastos suficientes
+function renderRetroStrip() {
+  const strip = document.getElementById("retro-strip");
+  if (!strip) return;
+  const [y, m] = today().split("-").map(Number);
+  const year = m === 1 ? y - 1 : y;
+  const enough = allTransactions.filter((t) => t.type === "expense" && txDate(t).startsWith(`${year}-`)).length >= 10;
+  strip.hidden = !(m === 12 || m === 1) || !enough;
+  document.getElementById("retro-title").textContent = `Sua retrospectiva ${year}`;
 }
 
 /* ---------- limites do mês e avisos ---------- */

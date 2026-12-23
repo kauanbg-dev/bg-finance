@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-br"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#1d5c9e" />
+<meta name="robots" content="noindex" />
+<title>Retrospectiva | BG Finance</title>
+<link rel="icon" href="favicon.ico" />
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#0b1120;color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif;display:grid;place-items:center;overflow:hidden}
+#app{--bg:#1f5fa8;--ink:#f3f8ff;--soft:rgba(255,255,255,.2);position:relative;width:100%;max-width:440px;height:100dvh;max-height:900px;background:var(--bg);color:var(--ink);transition:background .5s;overflow:hidden;display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) 22px max(18px,env(safe-area-inset-bottom))}
+@media(min-width:480px){#app{border-radius:28px;height:94dvh}}
+#ros{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.bars{display:flex;gap:4px;position:relative;z-index:2}
+.bars i{flex:1;height:3px;border-radius:3px;background:var(--soft)}
+.bars i.on{background:var(--ink)}
+.top{display:flex;justify-content:space-between;font-size:13px;font-weight:600;padding:12px 0 0;position:relative;z-index:2}
+section{display:none;flex:1;min-height:0;flex-direction:column;justify-content:center;gap:16px;position:relative;z-index:1}
+section.on{display:flex}
+section.on>*{animation:up .5s both}
+section.on>*:nth-child(2){animation-delay:.08s}section.on>*:nth-child(3){animation-delay:.16s}section.on>*:nth-child(4){animation-delay:.24s}
+@keyframes up{from{opacity:0;transform:translateY(14px)}}
+h1{font-size:clamp(34px,10.5vw,46px);line-height:1.04;letter-spacing:-.025em;font-weight:800;text-wrap:balance;overflow-wrap:anywhere}
+p{font-size:16px;line-height:1.45;max-width:34ch}
+b,.n{font-variant-numeric:tabular-nums}
+.big{font-size:clamp(42px,13vw,58px);font-weight:800;letter-spacing:-.035em;line-height:1;white-space:nowrap}
+.row{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--soft);padding-top:12px;font-size:17px}
+.row b{font-size:22px}
+.months{display:flex;align-items:flex-end;gap:5px;height:210px}
+.months button{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;background:none;border:0;color:inherit;font-family:inherit;font-weight:600;font-size:12px;padding:0;cursor:pointer}
+.months span{width:100%;background:var(--soft);border-radius:6px 6px 2px 2px}
+.months .sel span{background:var(--ink)}
+.cat{display:grid;gap:5px}
+.cat div{display:flex;justify-content:space-between;font-weight:600}
+.cat span{height:12px;border-radius:3px;background:var(--ink);display:block}
+.year{display:grid;grid-template-columns:repeat(27,1fr);gap:3px}
+.year i{aspect-ratio:1;border-radius:50%;background:var(--soft)}
+.year i.h{background:var(--ink)}
+.year i.f{opacity:.35}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:42px;padding:0 15px;border-radius:21px;border:1.5px solid var(--ink);background:none;color:inherit;font-family:inherit;font-weight:600;font-size:15px;cursor:pointer}
+.chips .sel{background:var(--ink);color:var(--bg)}
+input[type=range]{width:100%;height:36px;accent-color:var(--ink);cursor:pointer}
+.note{border:2px solid var(--ink);border-radius:10px;padding:18px;display:grid;gap:14px;background:color-mix(in srgb,var(--bg) 72%,transparent)}
+.note dl{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.note dt{font-size:13px}.note dd{margin:2px 0 0;font-weight:700;font-size:17px}
+nav{display:flex;gap:10px;position:relative;z-index:2}
+nav button{height:52px;border-radius:26px;border:0;font-family:inherit;font-weight:700;font-size:16px;cursor:pointer;color:inherit;background:var(--soft);flex:1}
+nav #next{background:var(--ink);color:var(--bg);flex:2}
+nav button[disabled]{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media(max-height:680px){.months{height:140px}section{gap:11px}}
+@media(prefers-reduced-motion:reduce){section.on>*{animation:none}#app{transition:none}}
+.top a{color:inherit;text-decoration:none;padding:12px 0 12px 20px;margin:-12px 0}
+.top a:focus-visible{outline:3px solid var(--ink)}
+.cat span.k{all:unset;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat b{white-space:nowrap;padding-left:10px}
+#cats{display:grid;gap:14px}
+section.first{justify-content:flex-end;padding-bottom:28px}
+#simp{margin-top:8px}
+[hidden]{display:none!important}
+.note dd{overflow-wrap:anywhere}
+</style></head><body>
+<main id="app">
+<canvas id="ros" aria-hidden="true"></canvas>
+<div class="bars" id="bars" aria-hidden="true"></div>
+<div class="top"><span id="tag">BG Finance</span><a href="/" id="close">Fechar</a></div>
+<section id="s-msg" class="on"><h1 id="msg-title">Juntando o seu ano…</h1><p id="msg-text"></p></section>
+<section id="s-open" class="first"><h1 id="open-title"></h1><p>Este desenho saiu dos seus gastos: cada volta é o ano, e ele cresce nos meses em que você gastou mais.</p><p id="open-count"></p></section>
+<section id="s-left"><p id="left-label"></p><div class="big n" id="left"></div><div class="row"><span>Entrou</span><b id="inc"></b></div><div class="row"><span>Saiu</span><b id="out"></b></div><div class="row" id="kept-row"><span>Guardou nas caixinhas</span><b id="kept"></b></div></section>
+<section id="s-months"><h1 id="mh"></h1><p id="mp" aria-live="polite"></p><div class="months" id="months"></div></section>
+<section id="s-cats"><h1 id="ch"></h1><div id="cats"></div></section>
+<section id="s-place"><h1 id="ph"></h1><p id="pp"></p><div class="year" id="year" aria-hidden="true"></div></section>
+<section id="s-sim"><h1 id="sim-title"></h1><div class="chips" id="chips"></div><label><span id="sl"></span><input type="range" id="cut" min="5" max="50" step="5" value="20"></label><div><p>Você guardaria no ano</p><div class="big n" id="sim"></div><p id="simp"></p></div></section>
+<section id="s-end"><div class="note"><p id="end-label"></p><div class="big n" id="fl"></div><dl id="fd"></dl></div><p id="fp"></p></section>
+<nav id="nav" hidden><button type="button" id="prev">Voltar</button><button type="button" id="next">Continuar</button></nav>
+</main>
+<script src="retro.js?v=46a6f72f"></script>
+</body></html>
